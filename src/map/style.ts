@@ -98,8 +98,8 @@ export function buildStyle(): StyleSpecification {
       topographic: raster("https://a.tile.opentopomap.org/{z}/{x}/{y}.png", 16, "OpenTopoMap (CC-BY-SA), OpenStreetMap contributors, SRTM"),
       physical: raster("https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png", 6, NE_CREDIT),
       dem: { type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"], tileSize: 256, maxzoom: 12, encoding: "terrarium", attribution: "Terrain Tiles: Mapzen, SRTM, GMTED2010, ETOPO1" },
-      // The raised surface has its own source. The one above also holds the sea floor, but it is wrong by 2,000 m in Antarctica.
-      ground: { type: "raster-dem", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"], tileSize: 512, maxzoom: 12, encoding: "terrarium", attribution: "Elevation: Copernicus GLO-30 and national surveys via <a href=\"https://mapterhorn.com/attribution\">Mapterhorn</a>" },
+      // The raised surface has its own source. Level 11 is about 30 m a pixel, as fine as the surveys behind it; 12 costs three times the data. The one above also holds the sea floor, but it is wrong by 2,000 m in Antarctica.
+      ground: { type: "raster-dem", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"], tileSize: 512, maxzoom: 11, encoding: "terrarium", attribution: "Elevation: Copernicus GLO-30 and national surveys via <a href=\"https://mapterhorn.com/attribution\">Mapterhorn</a>" },
       osm: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
       // Geometry is fetched only when the view or an overlay first needs it: see lazy() in the controller.
       countries: { ...geojson(EMPTY, NE_CREDIT), tolerance: 0.2 }, "country-labels": geojson(EMPTY), "feature-labels": geojson(EMPTY), admin1: geojson(EMPTY),

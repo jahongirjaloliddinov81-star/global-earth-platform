@@ -58,7 +58,7 @@ The browser loads these straight from their hosts.
 | Search while typing | Photon by komoot, photon.komoot.io, asked by the browser | OpenStreetMap names, worldwide | None. Fair use, no promise of availability | ODbL, credit required |
 | Regional imagery | Sentinel-2 cloudless 2016, EOX | 10 m | None | CC BY 4.0 |
 | Global imagery | Blue Marble, NASA GIBS | 500 m | None | Public domain |
-| Raised terrain | Mapterhorn, tiles.mapterhorn.com | 30 m worldwide, used to zoom 12 | None | Copernicus GLO-30 and national open data; commercial use allowed |
+| Raised terrain | Mapterhorn, tiles.mapterhorn.com | 30 m worldwide, used to level 11 | None | Copernicus GLO-30 and national open data; commercial use allowed |
 | Relief basemap | Terrain Tiles on AWS | Land and sea floor | None | Open data, credit required |
 | Roads, buildings, borders up close, names | OpenStreetMap through OpenFreeMap | Depends on local mappers | None | ODbL, credit required |
 
