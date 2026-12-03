@@ -10,10 +10,10 @@ import type { EventsResponse, Fire, Volcano } from "@/server/events";
 import { isolines, pressureCentres } from "./contours";
 import { AirLayer } from "./air-layer";
 import { FieldLayer } from "./field-layer";
-import { PHOTO_TILES, photoTrouble } from "./imagery";
+import { PHOTO_TILES, PHOTO_ZOOM, photoTrouble } from "./imagery";
 import { NightLayer } from "./night-layer";
 import { ParticleLayer } from "./particle-layer";
-import { buildStyle, EVENT_COLORS, satelliteTiles, visibility } from "./style";
+import { backdrop, buildStyle, EVENT_COLORS, satelliteTiles, visibility } from "./style";
 
 // ─── Small observable for things that change too often or are too big for the app store ───
 
@@ -105,7 +105,8 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
       return;
     }
     // Missing daily tiles outside the swath are normal; a whole source failing is worth telling people.
-    if (src && !/gibs|satellite/.test(src)) tileTrouble.set(src);
+    const covered = src === "sentinel" && !photoDown.get() && m.getZoom() > PHOTO_ZOOM + 1.5;
+    if (src && !covered && !/gibs|satellite/.test(src)) tileTrouble.set(src);
     console.warn("[map]", src ?? "", e.error?.message);
   });
 
@@ -167,6 +168,7 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
     m.getContainer().classList.toggle("near", m.getZoom() > 11); // the ground ends a pixel short of the sky: see globals.css
     if (on !== raised) { raised = on; m.setTerrain(on ? { source: "ground", exaggeration: 1 } : null); }
   }
+  m.on("movestart", () => { if (tileTrouble.get()) tileTrouble.set(null); });
   m.on("zoom", () => raise(getState()));
   m.on("pitch", () => show(getState()));
   m.on("moveend", () => resting.set(getView()));
@@ -271,6 +273,7 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
     prev = s;
     if (!p || p.projection !== s.projection) m.setProjection({ type: s.projection });
     const v = show(s);
+    if (p?.basemap !== s.basemap) m.setPaintProperty("space", "background-color", backdrop(s.basemap));
     raise(s);
     lazy(v.rivers, ["rivers"]);
     lazy(v.lakes, ["lakes"]);

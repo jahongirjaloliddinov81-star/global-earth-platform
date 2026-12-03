@@ -65,7 +65,7 @@ export function buildStyle(): StyleSpecification {
     { id: "anchor-particles", type: "background", layout: { visibility: "none" } },
 
     // OpenMapTiles writes 5 m when nobody has mapped a height. Those stay flat: the photograph is truer than a guessed box.
-    { id: "buildings", type: "fill-extrusion", source: "osm", "source-layer": "building", minzoom: 14, layout: { visibility: "none" }, filter: ["all", [">", ["coalesce", ["get", "render_height"], 0], 5], ["!=", ["get", "hide_3d"], true]], paint: { "fill-extrusion-color": ["interpolate", ["linear"], ["get", "render_height"], 5, "#cbc6bc", 60, "#b9bcc0", 250, "#a4b0bd"], "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.6, ["get", "render_height"]], "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.6, ["coalesce", ["get", "render_min_height"], 0]], "fill-extrusion-opacity": 0.94, "fill-extrusion-vertical-gradient": true } },
+    { id: "buildings", type: "fill-extrusion", source: "osm", "source-layer": "building", minzoom: 14, layout: { visibility: "none" }, filter: ["all", [">", ["coalesce", ["get", "render_height"], 0], 5], ["!=", ["get", "hide_3d"], true]], paint: { "fill-extrusion-color": ["interpolate", ["linear"], ["get", "render_height"], 5, "#cbc6bc", 60, "#b9bcc0", 250, "#a4b0bd"], "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.6, ["get", "render_height"]], "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.6, ["coalesce", ["get", "render_min_height"], 0]], "fill-extrusion-vertical-gradient": true } },
 
     { id: "fires", type: "circle", source: "fires", layout: { visibility: "none" }, paint: { "circle-color": ["interpolate", ["linear"], ["get", "frp"], 5, "#f2a541", 60, "#f0653a", 300, "#ffe0c2"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 0, ["interpolate", ["linear"], ["get", "frp"], 5, 0.8, 300, 2.4], 8, ["interpolate", ["linear"], ["get", "frp"], 5, 3, 300, 9]], "circle-opacity": 0.85 } },
     { id: "track", type: "line", source: "track", paint: { "line-color": "#f1f5f9", "line-width": 1.6, "line-dasharray": [2, 1.5] } },
@@ -126,6 +126,9 @@ function graticule() {
     ],
   };
 }
+
+/** What shows where no tile has arrived: space around the globe, haze at the horizon of a close photograph. */
+export const backdrop = (b: Basemap) => (b === "marble" || b === "satellite" ? ["interpolate", ["linear"], ["zoom"], 8, "#06101f", 11, "#9db0bf"] as ExpressionSpecification : "#06101f");
 
 /** Which style layers each basemap needs. */
 const BASE: Record<Basemap, string[]> = {
