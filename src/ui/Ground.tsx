@@ -32,7 +32,7 @@ export function Ground() {
   return (
     <section aria-label="Image of the ground" className="glass rounded-lg px-3 py-2 text-[12px] leading-snug text-muted">
       {photo ? <p className="text-soft"><strong className="num font-semibold text-ink">{photo.metres < 1 ? `${Math.round(photo.metres * 100)} cm` : `${Math.round(photo.metres)} m`}</strong> per pixel{photo.date && <span className="num">, taken {photo.date}</span>}{photo.source && `, ${photo.source}`}</p>
-        : <p>{found?.key === key ? "Age and sharpness of this photograph are not published." : "Checking this photograph…"}</p>}
+        : <p>{found?.key === key ? "The age and sharpness of this photograph could not be found." : "Checking this photograph…"}</p>}
       {photo && photo.metres > metresPerPixel * 4 && <p className="text-warn">Zoomed in past the detail of this image.</p>}
       {basemap === "marble" && down && <p className="text-warn">Close-up photographs are off: {down}.</p>}
       {field && <p>The weather layer is too coarse to draw this close. Zoom out to see it.</p>}

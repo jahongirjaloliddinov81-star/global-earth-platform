@@ -2,6 +2,9 @@
 const KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY?.trim();
 const ROOT = "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer";
 
+/** The keyed host has no lookup service. Esri's public copy describes the same photographs. */
+const ABOUT = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/identify";
+
 /** blankTile=false makes Esri answer 404 where it has no photograph, so the sharpest real one stays on screen. */
 export const PHOTO_TILES = KEY ? `${ROOT}/tile/{z}/{y}/{x}?blankTile=false&token=${KEY}` : null;
 export const PHOTO_CREDIT = "Esri, Vantor, Earthstar Geographics, and the GIS User Community";
@@ -31,10 +34,10 @@ export function readPhoto(json: unknown, level: number): Photo | null {
   // Past the last level the map keeps showing the deepest photograph it has.
   const deepest = Math.max(...rows.map((r) => r.max));
   const at = Math.min(level, deepest);
-  const row = rows.filter((r) => r.min <= at && at <= r.max).sort((x, y) => x.metres - y.metres)[0];
+  const row = rows.filter((r) => r.min <= at && at <= r.max).sort((x, y) => (num(y.a.DrawOrder) || 0) - (num(x.a.DrawOrder) || 0) || x.metres - y.metres)[0]; // the top one is what people see
   if (!row) return null;
   const d = row.a["DATE (YYYYMMDD)"];
-  const source = row.a.SOURCE_INFO;
+  const source = row.a.SOURCE ?? row.a.SOURCE_INFO;
   return {
     metres: row.metres,
     date: d && /^(19|20)\d{6}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null,
@@ -46,9 +49,9 @@ export async function photoAt(lat: number, lon: number, zoom: number, signal: Ab
   if (!KEY) return null;
   const q = new URLSearchParams({
     geometry: `${lon.toFixed(5)},${lat.toFixed(5)}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:0", tolerance: "1",
-    mapExtent: [lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005].map((v) => v.toFixed(5)).join(","), imageDisplay: "800,600,96", returnGeometry: "false", f: "json", token: KEY,
+    mapExtent: [lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005].map((v) => v.toFixed(5)).join(","), imageDisplay: "800,600,96", returnGeometry: "false", f: "json",
   });
-  const r = await fetch(`${ROOT}/identify?${q}`, { signal });
+  const r = await fetch(`${ABOUT}?${q}`, { signal });
   // Tiles are 256 px, so the level is one above MapLibre's zoom.
   return r.ok ? readPhoto(await r.json(), Math.round(zoom) + 1) : null;
 }

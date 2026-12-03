@@ -146,6 +146,11 @@ describe("photograph details from Esri", () => {
     expect(readPhoto(answer, 10)).toEqual({ metres: 15, date: "1999-01-01", source: "Vantor" });
     expect(readPhoto(answer, 17)?.metres).toBe(0.34);
   });
+  it("prefers the photograph drawn on top", () => {
+    const city = row("0.6", "20240314", "12", "19", "City");
+    const both = { results: [row("0.34", "20251007", "12", "19"), { attributes: { ...city.attributes, DrawOrder: "100" } }] };
+    expect(readPhoto(both, 18)?.source).toBe("City");
+  });
   it("past the last level, describes the one still on screen", () => expect(readPhoto(answer, 20)?.date).toBe("2025-05-10"));
   it("never invents a value", () => {
     expect(readPhoto({ results: [] }, 12)).toBeNull();
