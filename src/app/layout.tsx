@@ -3,7 +3,7 @@ import { Geist } from "next/font/google";
 import { preconnect, preload } from "react-dom";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
-import { CDN_FILES } from "@/map/engine";
+import { FIRST_FILES } from "@/map/engine";
 
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext", "cyrillic"] });
 
@@ -17,7 +17,7 @@ export const viewport: Viewport = { themeColor: "#050914", colorScheme: "dark" }
 const HOSTS = ["https://gibs.earthdata.nasa.gov", "https://tiles.openfreemap.org", "https://ibasemaps-api.arcgis.com"];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  for (const f of CDN_FILES) preload(f, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "high" });
+  for (const f of FIRST_FILES) preload(f, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "high" });
   for (const h of HOSTS) preconnect(h, { crossOrigin: "anonymous" });
   return (
     <html lang="en" className={`${geist.variable} antialiased`}>

@@ -4,33 +4,36 @@ type Engine = typeof import("maplibre-gl");
 
 const VERSION = process.env.MAPLIBRE_VERSION!;
 const FILES = { main: ["maplibre-gl.mjs", process.env.MAPLIBRE_SHA_MAIN!], worker: ["maplibre-gl-worker.mjs", process.env.MAPLIBRE_SHA_WORKER!] } as const;
-/** The same files as in node_modules; `fetchFile` refuses them if a single byte differs. */
-export const CDN_FILES = Object.values(FILES).map(([f]) => `https://cdn.jsdelivr.net/npm/maplibre-gl@${VERSION}/dist/${f}`);
+/** Fastest first; each next one joins if the file is still not here after this many ms. All must be exactly our installed files. */
+const PLACES: [wait: number, base: string][] = [
+  [0, `https://cdn.jsdelivr.net/npm/maplibre-gl@${VERSION}/dist/`], [2500, `https://unpkg.com/maplibre-gl@${VERSION}/dist/`], [6000, "/vendor/maplibre/"],
+];
+export const FIRST_FILES = Object.values(FILES).map(([f]) => PLACES[0][1] + f);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchFile([file, sha]: readonly [string, string]): Promise<string> {
-  const own = async () => {
-    const r = await fetch(`/vendor/maplibre/${file}?v=${VERSION}`);
-    if (!r.ok) throw new Error(`${file}: ${r.status}`);
-    return r.blob();
-  };
-  const cdn = async () => {
-    const r = await fetch(`https://cdn.jsdelivr.net/npm/maplibre-gl@${VERSION}/dist/${file}`);
-    const body = await r.arrayBuffer();
-    const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-384", body))));
-    if (hash !== sha) throw new Error(`${file}: not the expected file`);
-    return new Blob([body]);
-  };
   for (let i = 0; ; i++) {
+    const stop = new AbortController();
+    const from = async ([wait, base]: (typeof PLACES)[number]) => {
+      await sleep(wait);
+      stop.signal.throwIfAborted();
+      const own = base.startsWith("/");
+      const r = await fetch(`${base}${file}${own ? `?v=${VERSION}` : ""}`, { signal: stop.signal });
+      const body = await r.arrayBuffer();
+      if (!r.ok) throw new Error(`${file}: ${r.status}`);
+      // Code from someone else's server runs only if it is byte for byte what we tested.
+      if (!own && btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-384", body)))) !== sha) throw new Error(`${base}${file}: not the expected file`);
+      return body;
+    };
     try {
-      const first = cdn();
-      // Our own server joins when the fast one fails or takes long; the first complete file wins.
-      const blob = await Promise.any([first, Promise.race([first.then(() => sleep(1e6), () => {}), sleep(6000)]).then(own)]);
-      return URL.createObjectURL(new Blob([blob], { type: "text/javascript" }));
+      const body = await Promise.any(PLACES.map(from));
+      return URL.createObjectURL(new Blob([body], { type: "text/javascript" }));
     } catch (e) {
       if (i === 3) throw e;
       await sleep(1000 * 2 ** i);
+    } finally {
+      stop.abort();
     }
   }
 }
