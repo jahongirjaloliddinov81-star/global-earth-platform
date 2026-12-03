@@ -12,7 +12,10 @@ const S3 = "https://noaa-gfs-bdp-pds.s3.amazonaws.com";
 
 interface Grid { nx: number; ny: number; lon0: number; lat0: number; dLon: number; dLat: number; comps: Float32Array[] }
 
-/** Wire format: uint32 LE header length, JSON header padded to 4 bytes, then int16 LE components one after another. */
+/**
+ * Wire format: uint32 LE header length, JSON header padded to 4 bytes, then per component the int16 difference from the
+ * previous cell, all high bytes first and then all low bytes. Neighbours are alike, so this gzips far smaller than raw values.
+ */
 export function encodeGrid(header: GridHeader, comps: Float32Array[]): Buffer {
   const json = Buffer.from(JSON.stringify(header));
   const padded = Math.ceil(json.length / 4) * 4;
@@ -22,9 +25,14 @@ export function encodeGrid(header: GridHeader, comps: Float32Array[]): Buffer {
   json.copy(out, 4);
   comps.forEach((c, k) => {
     const base = 4 + padded + k * n * 2;
+    let prev = 0;
     for (let i = 0; i < n; i++) {
       const q = Math.round((c[i] - header.offset) / header.scale);
-      out.writeInt16LE(Number.isFinite(q) ? Math.max(-32767, Math.min(32767, q)) : -32768, base + i * 2);
+      const v = Number.isFinite(q) ? Math.max(-32767, Math.min(32767, q)) : -32768;
+      const d = (v - prev) & 0xffff; // wraps, and the reader wraps back
+      out[base + i] = d >> 8;
+      out[base + n + i] = d & 0xff;
+      prev = v;
     }
   });
   return out;
@@ -203,5 +211,5 @@ export async function loadField(field: FieldDef, time: number): Promise<{ body: 
     field: field.id, nx: grid.nx, ny: grid.ny, lon0: grid.lon0, lat0: grid.lat0, dLon: grid.dLon, dLat: grid.dLat,
     components: grid.comps.length as 1 | 2, scale: field.scale, offset: field.offset ?? 0, unit: field.unit, source,
   };
-  return { body: gzipSync(encodeGrid(header, grid.comps), { level: 5 }), source };
+  return { body: gzipSync(encodeGrid(header, grid.comps), { level: 7 }), source };
 }

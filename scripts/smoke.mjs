@@ -10,7 +10,7 @@ const checks = [
   ["/api/point/airquality?" + at], ["/api/point/marine?" + sea], ["/api/point/flood?lat=59.91&lon=10.75"],
   ["/api/point/archive?start=1995-01-01&end=2024-12-31&" + at], ["/api/point/projection?" + at],
   ["/api/earthquakes"], ["/api/earthquakes?start=2011-03-11&end=2011-03-12&min=6"], ["/api/earthquakes?min=6&radius=500&" + at],
-  ["/api/events"], ["/api/volcanoes"], ["/api/space"], ["/api/cmes"],
+  ["/api/events"], ["/api/volcanoes"], ["/api/volcanoes?id=211060"], ["/api/volcanoes?id=5", 404], ["/api/space"], ["/api/cmes"],
   ["/api/indicator/co2"], ["/api/indicator/ch4"], ["/api/indicator/gistemp"], ["/api/indicator/sealevel"], ["/api/indicator/solarcycle"],
   ["/api/seaice/north"], ["/api/seaice/south"], ["/api/field/wind"], ["/api/status"],
   // Rejections: bad input must never reach a provider.

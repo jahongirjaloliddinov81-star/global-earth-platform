@@ -175,12 +175,21 @@ export async function loadEvents(): Promise<EventsResponse> {
 
 // ─── Volcanoes ────────────────────────────────────────────────────────────
 
-export interface Volcano { id: number; name: string; country: string; type: string; elevation: number | null; lastEruption: number | null; setting: string; summary: string; lat: number; lon: number; alertLevel: string | null; alertColor: string | null; alertUrl: string | null; alertAt: string | null }
+export interface Volcano { id: number; name: string; country: string; type: string; elevation: number | null; lastEruption: number | null; setting: string; lat: number; lon: number; alertLevel: string | null; alertColor: string | null; alertUrl: string | null; alertAt: string | null }
+type Gvp = { features: { geometry: { coordinates: [number, number] }; properties: { Volcano_Number: number; Volcano_Name: string; Country: string; Primary_Volcano_Type: string; Elevation: number | null; Last_Eruption_Year: number | null; Tectonic_Setting: string; Geological_Summary: string } }[] };
+const loadGvp = () => cached("volcanoes", "holocene", () => getJson<Gvp>("volcanoes", "https://webservices.volcano.si.edu/geoserver/GVP-VOTW/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=GVP-VOTW:Smithsonian_VOTW_Holocene_Volcanoes&outputFormat=application/json", { timeoutMs: 45000 }));
+
+/** The descriptions are most of the catalogue's size, so they are sent one at a time. */
+export async function loadVolcanoSummary(id: number): Promise<{ summary: string }> {
+  const v = (await loadGvp()).value.features.find((f) => f.properties.Volcano_Number === id);
+  if (!v) throw new HttpError(404, "Unknown volcano");
+  return { summary: v.properties.Geological_Summary };
+}
+
 export async function loadVolcanoes(): Promise<{ data: Volcano[]; sources: Provenance[] }> {
-  type Gvp = { features: { geometry: { coordinates: [number, number] }; properties: { Volcano_Number: number; Volcano_Name: string; Country: string; Primary_Volcano_Type: string; Elevation: number | null; Last_Eruption_Year: number | null; Tectonic_Setting: string; Geological_Summary: string } }[] };
   type Alert = { vnum: string; alert_level: string; color_code: string; notice_url: string; sent_utc: string };
   const [gvp, alerts] = await Promise.allSettled([
-    cached("volcanoes", "holocene", () => getJson<Gvp>("volcanoes", "https://webservices.volcano.si.edu/geoserver/GVP-VOTW/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=GVP-VOTW:Smithsonian_VOTW_Holocene_Volcanoes&outputFormat=application/json", { timeoutMs: 45000 })),
+    loadGvp(),
     cached("volcanoalerts", "elevated", () => getJson<Alert[]>("volcanoalerts", "https://volcanoes.usgs.gov/hans-public/api/volcano/getElevatedVolcanoes")),
   ]);
   if (gvp.status === "rejected") throw gvp.reason;
@@ -189,7 +198,7 @@ export async function loadVolcanoes(): Promise<{ data: Volcano[]; sources: Prove
     const a = byId.get(p.Volcano_Number);
     return {
       id: p.Volcano_Number, name: p.Volcano_Name, country: p.Country, type: p.Primary_Volcano_Type, elevation: p.Elevation,
-      lastEruption: p.Last_Eruption_Year, setting: p.Tectonic_Setting, summary: p.Geological_Summary,
+      lastEruption: p.Last_Eruption_Year, setting: p.Tectonic_Setting,
       lon: geometry.coordinates[0], lat: geometry.coordinates[1],
       alertLevel: a?.alert_level ?? null, alertColor: a?.color_code ?? null, alertUrl: a?.notice_url ?? null, alertAt: a ? utc(a.sent_utc) : null,
     };

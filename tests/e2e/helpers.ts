@@ -7,10 +7,10 @@ function grid(field: string, time: string | null) {
   const at = time ?? new Date().toISOString();
   const header = JSON.stringify({ field, nx, ny, lon0: 0, lat0: 90, dLon: 5, dLat: -5, components: vector ? 2 : 1, scale: 0.1, offset: 0, unit: "", source: { dataset: "gfs", classification: "FORECAST", status: "FORECAST", observedAt: at, publishedAt: at, retrievedAt: at, stale: false } });
   const len = Math.ceil(header.length / 4) * 4;
-  const b = Buffer.alloc(4 + len + n * 2 * (vector ? 2 : 1), 0x20);
+  const b = Buffer.alloc(4 + len + n * 2 * (vector ? 2 : 1));
   b.writeUInt32LE(len, 0);
-  b.write(header, 4);
-  for (let i = 0; i < n * (vector ? 2 : 1); i++) b.writeInt16LE(100, 4 + len + i * 2); // 10.0 everywhere
+  b.write(header.padEnd(len), 4);
+  for (let k = 0; k < (vector ? 2 : 1); k++) b[4 + len + k * n * 2 + n] = 100; // first difference 100, the rest 0: 10.0 everywhere
   return gzipSync(b);
 }
 

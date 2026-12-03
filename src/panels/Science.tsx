@@ -202,6 +202,11 @@ function QuakeHistory() {
 
 const year = (y: number | null) => (y == null ? "no dated eruption" : y < 0 ? `${-y} BCE` : String(y));
 
+function Summary({ id }: { id: number }) {
+  const r = useApi<{ summary: string }>(`/api/volcanoes?id=${id}`);
+  return r.data ? <p className="py-2 text-[13px] text-soft">{r.data.summary}</p> : null;
+}
+
 function Volcanoes({ s }: { s: Selection | null }) {
   const r = useApi<{ data: Volcano[]; sources: Provenance[] }>("/api/volcanoes", 900_000);
   const f = useFmt();
@@ -216,7 +221,7 @@ function Volcanoes({ s }: { s: Selection | null }) {
               <details key={v.id} className="border-b border-line py-2" open={d < 15}>
                 <summary className="flex justify-between gap-3 rounded"><span>{v.name}</span><span className="num text-[12.5px] text-muted">{f(d, "km")} away</span></summary>
                 <dl className="mt-1"><Row label="Type">{v.type}</Row><Row label="Last known eruption">{year(v.lastEruption)}</Row><Row label="Elevation">{f(v.elevation, "m", 0)}</Row><Row label="Setting">{v.setting}</Row></dl>
-                <p className="py-2 text-[13px] text-soft">{v.summary}</p>
+                <Summary id={v.id} />
                 <a className="link text-[13px]" href={`https://volcano.si.edu/volcano.cfm?vn=${v.id}`} target="_blank" rel="noreferrer">Eruption history at the Smithsonian</a>
               </details>
             ))}

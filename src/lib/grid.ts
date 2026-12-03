@@ -7,11 +7,13 @@ export function decodeGrid(buf: ArrayBuffer): DecodedGrid {
   const len = new DataView(buf).getUint32(0, true);
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as GridHeader;
   const n = header.nx * header.ny;
-  const raw = new Int16Array(buf, 4 + len);
+  const raw = new Uint8Array(buf, 4 + len);
   const data = Array.from({ length: header.components }, (_, k) => {
     const out = new Float32Array(n);
+    const base = k * n * 2;
+    let q = 0;
     for (let i = 0; i < n; i++) {
-      const q = raw[k * n + i];
+      q = ((q + ((raw[base + i] << 8) | raw[base + n + i])) << 16) >> 16; // running sum in int16
       out[i] = q === -32768 ? Number.NaN : q * header.scale + header.offset;
     }
     return out;
