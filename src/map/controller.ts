@@ -96,11 +96,11 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   m.on("error", (e) => {
     const src = (e as unknown as { sourceId?: string }).sourceId;
     // 404 means "no photograph here" or "open sea, no elevation": the layer underneath is the right answer.
-    if ((src === "photo" || src === "ground") && (e.error as { status?: number } | undefined)?.status === 404) return;
-    if (src === "photo") { // never log it: the address holds the key
+    if ((/^photo|^ground$/.test(src ?? "")) && (e.error as { status?: number } | undefined)?.status === 404) return;
+    if (src?.startsWith("photo")) { // never log it: the address holds the key
       if (checking || photoDown.get()) return;
       checking = true;
-      photoTrouble().then((why) => { if (why) { photoDown.set(why); if (map === m && m.getLayer("base-photo")) m.removeLayer("base-photo"); } }, () => { /* offline: MapLibre asks again as the view moves */ })
+      photoTrouble().then((why) => { if (why) { photoDown.set(why); for (const id of ["base-photo", "base-photo-south"]) if (map === m && m.getLayer(id)) m.removeLayer(id); } }, () => { /* offline: MapLibre asks again as the view moves */ })
         .finally(() => setTimeout(() => { checking = false; }, 10_000));
       return;
     }

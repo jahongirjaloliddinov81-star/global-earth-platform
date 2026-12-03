@@ -6,7 +6,13 @@ Status on 3 December 2026. **Full**: works with real data. **Partial**: works wi
 | --- | --- | --- |
 | 3D globe, day and night, city lights, atmosphere | Full | Real Sun position for the chosen time |
 | Flat map | Full | |
-| Basemaps: Earth, daily satellite, terrain, topographic, political, physical, night lights, plain | Full | Terrain is shaded relief, not raised 3D |
+| Close-up photographs | Partial | Esri World Imagery. Often 0.3 to 0.6 m, coarser in places; the view states its own resolution and date. Needs a key |
+| Raised terrain | Full | 30 m worldwide at true scale. Cliffs and small hills are smoothed |
+| 3D buildings | Partial | Only where OpenStreetMap has a height. Plain shapes, no facades |
+| Roads and street names | Full | OpenStreetMap |
+| Photogrammetry (real 3D mesh) | No | Google's tiles need a billing account, which is not wanted |
+| Trees | No | Seen in the photographs. None are invented |
+| Basemaps: Earth, daily satellite, terrain, topographic, political, physical, night lights, plain | Full | |
 | Country borders and facts | Full | 242 countries and territories, Natural Earth |
 | Administrative divisions | Partial | First-level lines for larger countries only |
 | Oceans, seas, rivers, lakes, mountains, deserts, islands | Full | 3,907 named features. Forests are not a searchable type |

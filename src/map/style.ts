@@ -1,7 +1,7 @@
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
 import { GIBS_BY_ID, gibsDate, gibsTiles } from "@/lib/gibs";
 import type { Basemap, State } from "@/lib/store";
-import { PHOTO_CREDIT, PHOTO_TILES, PHOTO_ZOOM } from "./imagery";
+import { ANTARCTIC, ANTARCTIC_ZOOM, PHOTO_CREDIT, PHOTO_TILES, PHOTO_ZOOM } from "./imagery";
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 const FONT = ["Noto Sans Regular"];
@@ -23,6 +23,7 @@ export const DEPTH_COLORS = { shallow: "#f0b04a", intermediate: "#5fc08f", deep:
 const raster = (tiles: string, maxzoom: number, attribution: string, tileSize = 256) => ({ type: "raster" as const, tiles: [tiles], tileSize, maxzoom, attribution });
 const geojson = (data: string | typeof EMPTY, attribution?: string) => ({ type: "geojson" as const, data, attribution });
 const GIBS_CREDIT = "Imagery: NASA EOSDIS GIBS";
+const PHOTOS = `Powered by <a href="https://www.esri.com">Esri</a>. Source: ${PHOTO_CREDIT}`;
 const NE_CREDIT = "Made with Natural Earth";
 
 const ROAD = ["match", ["get", "class"], ["motorway", "trunk"], 3, ["primary", "secondary"], 2, ["tertiary", "minor", "service"], 1, 0] as unknown as ExpressionSpecification;
@@ -34,7 +35,7 @@ export function buildStyle(): StyleSpecification {
     // Blue Marble runs out of detail near zoom 7; cross-fade to 10 m Sentinel-2.
     { id: "base-sentinel", type: "raster", source: "sentinel", minzoom: 6, paint: { "raster-opacity": zoomed(6, 0, 8, 1) } },
     // Sentinel-2 stays underneath: it shows while photographs load, where Esri has none, and if the service stops.
-    ...(PHOTO_TILES ? [{ id: "base-photo", type: "raster", source: "photo", minzoom: PHOTO_ZOOM, paint: { "raster-opacity": zoomed(PHOTO_ZOOM, 0, PHOTO_ZOOM + 1.5, 1), "raster-fade-duration": 250 } } as LayerSpecification] : []),
+    ...(PHOTO_TILES ? [{ id: "base-photo-south", type: "raster", source: "photo-south", minzoom: ANTARCTIC_ZOOM, maxzoom: PHOTO_ZOOM + 1.5, paint: { "raster-opacity": zoomed(ANTARCTIC_ZOOM, 0, ANTARCTIC_ZOOM + 1.5, 1) } } as LayerSpecification, { id: "base-photo", type: "raster", source: "photo", minzoom: PHOTO_ZOOM, paint: { "raster-opacity": zoomed(PHOTO_ZOOM, 0, PHOTO_ZOOM + 1.5, 1), "raster-fade-duration": 250 } } as LayerSpecification] : []),
     { id: "base-satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
     { id: "base-night", type: "raster", source: "night", layout: { visibility: "none" } },
     { id: "base-topographic", type: "raster", source: "topographic", layout: { visibility: "none" } },
@@ -89,8 +90,8 @@ export function buildStyle(): StyleSpecification {
     sky: { "atmosphere-blend": 0, "sky-color": "#5f97cf", "horizon-color": "#cfdfec", "fog-color": "#c3d3e0", "sky-horizon-blend": 0.7, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.75 },
     sources: {
       marble: raster("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/2004-08-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg", 8, "Blue Marble: NASA"),
-      sentinel: raster("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg", 14, "Sentinel-2 cloudless 2016 by EOX, contains modified Copernicus Sentinel data (CC BY 4.0)"),
-      ...(PHOTO_TILES ? { photo: raster(PHOTO_TILES, 19, `Powered by <a href="https://www.esri.com">Esri</a>. Source: ${PHOTO_CREDIT}`) } : {}),
+      sentinel: { bounds: [-180, ANTARCTIC, 180, 82], ...raster("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg", 14, "Sentinel-2 cloudless 2016 by EOX, contains modified Copernicus Sentinel data (CC BY 4.0)") },
+      ...(PHOTO_TILES ? { photo: raster(PHOTO_TILES, 19, PHOTOS), "photo-south": { ...raster(PHOTO_TILES, 13, PHOTOS), bounds: [-180, -85.06, 180, ANTARCTIC] as [number, number, number, number] } } : {}),
       satellite: raster("", 9, GIBS_CREDIT),
       gibs: raster("", 9, GIBS_CREDIT),
       night: raster(gibsTiles("VIIRS_Black_Marble", "2016-01-01", 8, "png"), 8, "Black Marble 2016: NASA"),
@@ -132,7 +133,7 @@ export const backdrop = (b: Basemap) => (b === "marble" || b === "satellite" ? [
 
 /** Which style layers each basemap needs. */
 const BASE: Record<Basemap, string[]> = {
-  marble: ["base-marble", "base-sentinel", "base-photo"], satellite: ["base-satellite"], terrain: ["base-relief", "base-hillshade"], topographic: ["base-topographic"],
+  marble: ["base-marble", "base-sentinel", "base-photo-south", "base-photo"], satellite: ["base-satellite"], terrain: ["base-relief", "base-hillshade"], topographic: ["base-topographic"],
   political: ["base-political"], physical: ["base-physical"], night: ["base-night"], scientific: ["base-scientific"],
 };
 

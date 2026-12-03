@@ -11,6 +11,8 @@ npm run dev
 
 Open http://localhost:3000. No keys are needed. Copy `.env.example` to `.env.local` to add the optional ones.
 
+Sharp close-up photographs need one more line in `.env.local`, and the same variable in Vercel: `NEXT_PUBLIC_ARCGIS_API_KEY=`. Create the key at https://location.arcgis.com with the basemap privilege only, limit its referrers to your sites, and leave pay-as-you-go off. The browser sends this key with every tile, so it is public by design. Without it the Earth stops at 10 m Sentinel-2 imagery and says so.
+
 ## Check it
 
 | Command | What it does |

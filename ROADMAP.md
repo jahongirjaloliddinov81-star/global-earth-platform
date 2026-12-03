@@ -5,7 +5,7 @@ Updated 3 December 2026. Details per feature are in [FEATURE_REGISTRY.md](FEATUR
 | Milestone | State |
 | --- | --- |
 | 1 Foundation | Done |
-| 2 Digital Earth | Done, without raised 3D terrain |
+| 2 Digital Earth | Done, with close-up photographs, raised terrain and mapped buildings |
 | 3 Weather engine | Done, without seasonal forecasts |
 | 4 Weather visualisation | Done, without fronts |
 | 5 Global science | Done for the connected datasets. Basins, groundwater, glacier change and permafrost are missing |
@@ -20,6 +20,6 @@ Updated 3 December 2026. Details per feature are in [FEATURE_REGISTRY.md](FEATUR
 3. Accessibility audit with a screen reader.
 4. Translate the panel text to Uzbek and Russian, with a native check.
 5. Show the nearest town when a point is picked on land.
-6. Seasonal forecast and raised 3D terrain.
+6. Seasonal forecast.
 7. HydroSHEDS basins as vector tiles, then a global climate zone map.
 8. A shared cache, if several server instances are busy at once.

@@ -46,6 +46,20 @@ ${Object.values(DATASETS).map((d) => `### ${d.name}
 - Licence: ${d.license}
 - Credit: ${d.attribution}
 `).join("\n")}
+## Map imagery, terrain and buildings
+
+The browser loads these straight from their hosts.
+
+| Layer | Source | Detail | Key and cost | Licence |
+| --- | --- | --- | --- | --- |
+| Close-up photographs | Esri World Imagery, ibasemaps-api.arcgis.com | 15 m worldwide, 0.15 to 1 m in most inhabited places, level 19 at most | NEXT_PUBLIC_ARCGIS_API_KEY. 2 million tiles a month free, then 0.15 USD per 1,000 if pay-as-you-go is on. It is off | ArcGIS Location Platform terms. "Powered by Esri" and the data credit must stay visible. No bulk download |
+| Age and resolution of a photograph | Esri public World Imagery, services.arcgisonline.com | One lookup when the view comes to rest | None | Same service description |
+| Regional imagery | Sentinel-2 cloudless 2016, EOX | 10 m | None | CC BY 4.0 |
+| Global imagery | Blue Marble, NASA GIBS | 500 m | None | Public domain |
+| Raised terrain | Mapterhorn, tiles.mapterhorn.com | 30 m worldwide, used to zoom 12 | None | Copernicus GLO-30 and national open data; commercial use allowed |
+| Relief basemap | Terrain Tiles on AWS | Land and sea floor | None | Open data, credit required |
+| Roads, buildings, borders up close, names | OpenStreetMap through OpenFreeMap | Depends on local mappers | None | ODbL, credit required |
+
 ## Satellite layers from NASA GIBS
 
 | Layer | Instrument | Resolution | Available |
@@ -61,6 +75,9 @@ ${GIBS.map((g) => `| ${g.label} | ${g.instrument} | ${g.resolution} | ${g.from} 
 | Suomi-NPP imagery | Stopped on 2 November 2026. NOAA-20 is used instead |
 | ECMWF, Copernicus Marine, CAMS and C3S directly | Need accounts and large GRIB or NetCDF downloads. Their data arrives through Open-Meteo |
 | HydroSHEDS, GRDC | Large downloads or access on request |
+| Google Photorealistic 3D Tiles | Needs a billing account and Google's own terms for display and caching. Not wanted for now |
+| ESA WorldCover | The service did not answer during testing. Photographs already show vegetation |
+| Microsoft building footprints | Large downloads, and coverage of Uzbekistan could not be confirmed |
 | Lightning, fronts, global volcano alerts | No open global feed found |
 `;
 fs.writeFileSync("DATA_SOURCES.md", out);

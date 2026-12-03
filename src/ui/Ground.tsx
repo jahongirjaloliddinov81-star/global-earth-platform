@@ -2,9 +2,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useStore } from "@/lib/store";
 import { photoDown, resting } from "@/map/controller";
-import { PHOTO_CREDIT, PHOTO_ZOOM, photoAt, type Photo } from "@/map/imagery";
+import { ANTARCTIC, PHOTO_CREDIT, photoAt, photosFrom, type Photo } from "@/map/imagery";
 
 const SENTINEL: Photo = { metres: 10, date: "2016", source: "Sentinel-2 mosaic" };
+const MARBLE: Photo = { metres: 500, date: "2004", source: "NASA Blue Marble" };
 const DAILY: Photo = { metres: 375, date: null, source: "NASA VIIRS, one pass a day" };
 
 /** What the picture of the ground really is at the centre of the view: its sharpness, age and maker. */
@@ -13,7 +14,7 @@ export function Ground() {
   const down = useSyncExternalStore(photoDown.subscribe, photoDown.get, () => null);
   const basemap = useStore((s) => s.basemap);
   const field = useStore((s) => s.field);
-  const close = v !== null && v.zoom >= PHOTO_ZOOM;
+  const close = v !== null && v.zoom >= photosFrom(v.lat);
   const esri = close && basemap === "marble" && !down;
   const key = esri ? `${v.lat.toFixed(4)},${v.lon.toFixed(4)},${Math.round(v.zoom)}` : null;
   const [found, setFound] = useState<{ key: string; photo: Photo | null } | null>(null);
@@ -27,7 +28,7 @@ export function Ground() {
   }, [key]);
 
   if (!close || (basemap !== "marble" && basemap !== "satellite")) return null;
-  const photo = basemap === "satellite" ? DAILY : down ? SENTINEL : found?.key === key ? found.photo : null;
+  const photo = basemap === "satellite" ? DAILY : down ? (v.lat < ANTARCTIC ? MARBLE : SENTINEL) : found?.key === key ? found.photo : null;
   const metresPerPixel = (40075016.7 * Math.cos((v.lat * Math.PI) / 180)) / (512 * 2 ** v.zoom);
   return (
     <section aria-label="Image of the ground" className="glass rounded-lg px-3 py-2 text-[12px] leading-snug text-muted">
@@ -35,7 +36,7 @@ export function Ground() {
         : <p>{found?.key === key ? "The age and sharpness of this photograph could not be found." : "Checking this photograph…"}</p>}
       {photo && photo.metres > metresPerPixel * 4 && <p className="text-warn">Zoomed in past the detail of this image.</p>}
       {basemap === "marble" && down && <p className="text-warn">Close-up photographs are off: {down}.</p>}
-      {field && <p>The weather layer is too coarse to draw this close. Zoom out to see it.</p>}
+      {field && v.zoom >= 10 && <p>The weather layer is too coarse to draw this close. Zoom out to see it.</p>}
       {esri && <p className="mt-0.5 text-[10.5px]">Powered by <a className="underline" href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a>. Source: {PHOTO_CREDIT}</p>}
     </section>
   );

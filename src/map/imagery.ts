@@ -10,6 +10,9 @@ export const PHOTO_TILES = KEY ? `${ROOT}/tile/{z}/{y}/{x}?blankTile=false&token
 export const PHOTO_CREDIT = "Esri, Vantor, Earthstar Geographics, and the GIS User Community";
 /** Map zoom where photographs start to fade in over Sentinel-2. Below it, 10 m Sentinel-2 has all the detail the screen can show. */
 export const PHOTO_ZOOM = 11;
+/** The Sentinel-2 mosaic has only a white cut-out of Antarctica, so it ends here and photographs start earlier. */
+export const ANTARCTIC = -60, ANTARCTIC_ZOOM = 6;
+export const photosFrom = (lat: number) => (lat < ANTARCTIC ? ANTARCTIC_ZOOM : PHOTO_ZOOM);
 
 export interface Photo { metres: number; date: string | null; source: string | null }
 
