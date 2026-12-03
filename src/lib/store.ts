@@ -7,7 +7,7 @@ import type { UnitPrefs } from "./units";
 
 export const BASEMAPS = ["marble", "satellite", "terrain", "topographic", "political", "physical", "night", "scientific"] as const;
 export type Basemap = (typeof BASEMAPS)[number];
-export const OVERLAYS = ["borders", "labels", "rivers", "daynight", "graticule", "glaciers", "plates", "quakes", "volcanoes", "events", "fires"] as const;
+export const OVERLAYS = ["borders", "labels", "relief", "buildings", "roads", "rivers", "daynight", "graticule", "glaciers", "plates", "quakes", "volcanoes", "events", "fires"] as const;
 export type Overlay = (typeof OVERLAYS)[number];
 export type Lang = "en" | "uz" | "ru";
 
@@ -49,7 +49,7 @@ export const DEFAULT_PREFS: Prefs = {
   particles: { on: true, density: 1, speed: 1, trail: 14 }, favorites: [], favoriteFields: [], history: [],
 };
 const initial: State = {
-  projection: "globe", basemap: "marble", overlays: on("borders", "labels", "daynight"),
+  projection: "globe", basemap: "marble", overlays: on("borders", "labels", "relief", "buildings", "roads", "daynight"),
   field: null, fieldOpacity: 0.82, gibs: null, gibsOpacity: 1, time: null, selection: null, eventId: null,
   quakes: { min: 2.5, span: "day" }, prefs: DEFAULT_PREFS,
 };
@@ -114,11 +114,13 @@ export function applySection(section: string) {
 
 // ─── Shareable links ──────────────────────────────────────────────────────
 
-export interface View { lat: number; lon: number; zoom: number }
+export interface View { lat: number; lon: number; zoom: number; pitch?: number; bearing?: number }
+export const MAX_ZOOM = 19, MAX_PITCH = 78;
 
 export function toQuery(s: State, v: View): string {
   const q = new URLSearchParams();
-  q.set("at", `${v.lat.toFixed(3)},${wrapLon(v.lon).toFixed(3)},${v.zoom.toFixed(2)}`);
+  const tilt = v.pitch || v.bearing ? `,${(v.pitch ?? 0).toFixed(0)},${(v.bearing ?? 0).toFixed(0)}` : "";
+  q.set("at", `${v.lat.toFixed(5)},${wrapLon(v.lon).toFixed(5)},${v.zoom.toFixed(2)}${tilt}`);
   if (s.projection !== "globe") q.set("view", "flat");
   if (s.basemap !== "marble") q.set("map", s.basemap);
   q.set("layer", s.field ?? "none");
@@ -135,8 +137,9 @@ export function fromQuery(search: string, now: number): { patch: Partial<State>;
   const patch: Partial<State> = {};
   const nums = (k: string) => (q.get(k) ?? "").split(",").map((x) => (x.trim() ? Number(x) : NaN));
   const okPoint = (lat: number, lon: number) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-  const [lat, lon, zoom] = nums("at");
-  const view = okPoint(lat, lon) && zoom >= 0 && zoom <= 18 ? { lat, lon, zoom } : null;
+  const [lat, lon, zoom, pitch, bearing] = nums("at");
+  const tilt = pitch >= 0 && pitch <= MAX_PITCH && Math.abs(bearing) <= 180 ? { pitch, bearing } : {};
+  const view = okPoint(lat, lon) && zoom >= 0 && zoom <= MAX_ZOOM ? { lat, lon, zoom, ...tilt } : null;
   if (q.get("view") === "flat") patch.projection = "mercator";
   const map = BASEMAPS.find((b) => b === q.get("map"));
   if (map) patch.basemap = map;

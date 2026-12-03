@@ -1,15 +1,16 @@
-import { Map as MlMap, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
+import { AttributionControl, Map as MlMap, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
 import type { FeatureCollection, Geometry } from "geojson";
 import { api } from "@/lib/api";
 import { FIELD } from "@/lib/fields";
 import { GIBS_BY_ID, gibsDate, gibsTiles } from "@/lib/gibs";
 import { decodeGrid, sampleGrid, type DecodedGrid } from "@/lib/grid";
-import { getState, select, set, subscribe, type State, type View } from "@/lib/store";
+import { getState, MAX_PITCH, MAX_ZOOM, select, set, subscribe, type State, type View } from "@/lib/store";
 import type { EarthEvent, Envelope, GridHeader } from "@/lib/types";
 import type { EventsResponse, Fire, Volcano } from "@/server/events";
 import { isolines, pressureCentres } from "./contours";
 import { AirLayer } from "./air-layer";
 import { FieldLayer } from "./field-layer";
+import { PHOTO_TILES, photoTrouble } from "./imagery";
 import { NightLayer } from "./night-layer";
 import { ParticleLayer } from "./particle-layer";
 import { buildStyle, EVENT_COLORS, satelliteTiles, visibility } from "./style";
@@ -28,15 +29,19 @@ export const cursor = signal<Cursor | null>(null);
 export const mapReady = signal<"loading" | "ready" | "unsupported">("loading");
 export const selectedEvent = signal<EarthEvent | null>(null);
 export const tileTrouble = signal<string | null>(null);
+/** Where the view has come to rest. */
+export const resting = signal<Required<View> | null>(null);
+/** Why close-up photographs are not shown, or null while they work. */
+export const photoDown = signal<string | null>(PHOTO_TILES ? null : "no key is set");
 
 // ─── Map singleton ────────────────────────────────────────────────────────
 
 let map: MlMap | null = null;
 let grid: DecodedGrid | null = null;
-export const getView = (): View | null => {
+export const getView = (): Required<View> | null => {
   if (!map) return null;
   const c = map.getCenter();
-  return { lat: c.lat, lon: c.lng, zoom: map.getZoom() };
+  return { lat: c.lat, lon: c.lng, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
 };
 
 const reducedMotion = () => getState().prefs.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -53,6 +58,7 @@ export function flyToBounds(b: [number, number, number, number]) {
   flyTo((s + n) / 2, (w + e) / 2, Math.min(11, Math.max(2, Math.log2(360 / Math.max(0.02, span)) + 0.7)));
 }
 export const zoomBy = (d: number) => map?.easeTo({ zoom: map.getZoom() + d, duration: reducedMotion() ? 0 : 300 });
+export const toggleTilt = () => map?.easeTo({ pitch: map.getPitch() > 10 ? 0 : 60, duration: reducedMotion() ? 0 : 900 });
 export const resetView = () => map?.easeTo({ zoom: fitZoom(), bearing: 0, pitch: 0, duration: reducedMotion() ? 0 : 900 });
 export const setPadding = (p: { left: number; right: number; top: number; bottom: number }) => { if (map) map.easeTo({ padding: p, duration: reducedMotion() ? 0 : 350 }); };
 
@@ -73,19 +79,30 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   }
   setWorkerUrl(new URL("/vendor/maplibre/maplibre-gl-worker.mjs", location.href).href);
   const m = new MlMap({
-    container, style: buildStyle(), attributionControl: { compact: true }, maxPitch: 70, maxZoom: 16, minZoom: 0,
-    center: view ? [view.lon, view.lat] : [62, 24], zoom: view?.zoom ?? 1.6,
+    container, style: buildStyle(), attributionControl: false, maxPitch: MAX_PITCH, maxZoom: MAX_ZOOM, minZoom: 0,
+    center: view ? [view.lon, view.lat] : [62, 24], zoom: view?.zoom ?? 1.6, pitch: view?.pitch ?? 0, bearing: view?.bearing ?? 0,
     canvasContextAttributes: { antialias: true }, pixelRatio: Math.min(2, devicePixelRatio || 1),
   });
   map = m;
+  m.addControl(new AttributionControl({ compact: true }), "top-right"); // the bottom corners are under the panel and the timeline
   const field = new FieldLayer("field");
   const night = new NightLayer("night-side");
   const particles = new ParticleLayer("particles");
   const air = new AirLayer("air");
   const stop: (() => void)[] = [];
 
+  let checking = false;
   m.on("error", (e) => {
     const src = (e as unknown as { sourceId?: string }).sourceId;
+    // 404 means "no photograph here" or "open sea, no elevation": the layer underneath is the right answer.
+    if ((src === "photo" || src === "ground") && (e.error as { status?: number } | undefined)?.status === 404) return;
+    if (src === "photo") { // never log it: the address holds the key
+      if (checking || photoDown.get()) return;
+      checking = true;
+      photoTrouble().then((why) => { if (why) { photoDown.set(why); if (map === m && m.getLayer("base-photo")) m.removeLayer("base-photo"); } }, () => { /* offline: MapLibre asks again as the view moves */ })
+        .finally(() => setTimeout(() => { checking = false; }, 10_000));
+      return;
+    }
     // Missing daily tiles outside the swath are normal; a whole source failing is worth telling people.
     if (src && !/gibs|satellite/.test(src)) tileTrouble.set(src);
     console.warn("[map]", src ?? "", e.error?.message);
@@ -136,6 +153,22 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   const lazy = (on: boolean, ids: string[]) => { if (on) for (const id of ids) if (!loaded.has(id)) { loaded.add(id); data(id, `/geo/${id}.json`); } };
 
   let shown: Record<string, boolean> = {};
+  function show(s: State) {
+    const v = visibility(s, m.getPitch() > 10);
+    for (const id in v) if (shown[id] !== v[id] && m.getLayer(id)) m.setLayoutProperty(id, "visibility", v[id] ? "visible" : "none");
+    shown = v;
+    return v;
+  }
+  // Weather and night shading are painted on a smooth sphere and fade out on the way down. The ground rises as they leave.
+  let raised = false;
+  function raise(s: State) {
+    const on = s.overlays.relief && m.getZoom() >= (s.field ? 10 : 8.7) - (raised ? 0.3 : 0);
+    m.getContainer().classList.toggle("near", m.getZoom() > 11); // the ground ends a pixel short of the sky: see globals.css
+    if (on !== raised) { raised = on; m.setTerrain(on ? { source: "ground", exaggeration: 1 } : null); }
+  }
+  m.on("zoom", () => raise(getState()));
+  m.on("pitch", () => show(getState()));
+  m.on("moveend", () => resting.set(getView()));
   let aborter: AbortController | null = null;
   let seq = 0;
   const grids = new Map<string, { grid: DecodedGrid; at: number }>();
@@ -236,9 +269,8 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
     const p = prev;
     prev = s;
     if (!p || p.projection !== s.projection) m.setProjection({ type: s.projection });
-    const v = visibility(s);
-    for (const id in v) if (shown[id] !== v[id] && m.getLayer(id)) m.setLayoutProperty(id, "visibility", v[id] ? "visible" : "none");
-    shown = v;
+    const v = show(s);
+    raise(s);
     lazy(v.rivers, ["rivers"]);
     lazy(v.lakes, ["lakes"]);
     lazy(v.glaciers, ["glaciers"]);
@@ -295,6 +327,7 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   }, 60_000);
   const fresh = setInterval(() => { const s = getState(); if (!document.hidden && s.time == null && s.field) loadField(s); }, 300_000);
   stop.push(() => { clearInterval(clock); clearInterval(fresh); timers.forEach(clearInterval); cancelAnimationFrame(raf); aborter?.abort(); seq++; });
+  resting.set(getView());
   mapReady.set("ready");
   if (process.env.NODE_ENV !== "production") (window as unknown as { __map: MlMap }).__map = m;
 

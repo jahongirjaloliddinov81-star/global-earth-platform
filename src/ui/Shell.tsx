@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { hasSession, startSync } from "@/lib/account";
 import { useApi } from "@/lib/api";
 import { SECTIONS, sectionFromPath } from "@/lib/sections";
 import { applySection, fromQuery, getState, readPrefs, set, toQuery, useStore } from "@/lib/store";
-import { createMap, getView, mapReady, openEvent, resetView, setPadding, zoomBy } from "@/map/controller";
+import { createMap, getView, mapReady, openEvent, resetView, resting, setPadding, toggleTilt, zoomBy } from "@/map/controller";
 import type { EventsResponse } from "@/server/events";
 import { useT } from "@/i18n";
+import { Ground } from "./Ground";
 import { Icon } from "./Icon";
 import { Legend, Readout } from "./Legend";
 import { MapMenu } from "./MapMenu";
@@ -27,6 +28,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const selection = useStore((s) => s.selection);
   const holder = useRef<HTMLDivElement>(null);
   const ready = useSyncExternalStore(mapReady.subscribe, mapReady.get, () => "loading" as const);
+  const tilted = useSyncExternalStore(resting.subscribe, () => (resting.get()?.pitch ?? 0) > 10, () => false);
   const phone = useMedia("(max-width: 759px)");
   const tablet = useMedia("(max-width: 1139px)");
   const [nav, setNav] = useState(false);
@@ -88,7 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="fixed inset-0 overflow-hidden">
       <a href="#panel" className="btn absolute left-2 top-2 z-50 -translate-y-20 bg-panel focus:translate-y-0">{t("skip")}</a>
-      <div ref={holder} className="!absolute inset-0" role="application" aria-label="Interactive Earth. Use arrow keys to move and plus or minus to zoom." />
+      <div ref={holder} className="earth !absolute inset-0" style={{ "--panel": `${panelW}px` } as CSSProperties} role="application" aria-label="Interactive Earth. Use arrow keys to move and plus or minus to zoom." />
       {ready === "unsupported" && (
         <div className="absolute inset-0 grid place-items-center bg-space p-8 text-center">
           <div className="max-w-sm"><h2 className="text-lg font-semibold">The 3D Earth needs WebGL 2</h2><p className="mt-2 text-soft">This browser or device does not offer it. Search, forecasts, charts and event lists still work in the panel.</p></div>
@@ -98,7 +100,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-3 [&>*]:pointer-events-auto">
         {phone && <button className="icon-btn" aria-label={t("menu")} aria-expanded={nav} onClick={() => setNav(!nav)}><Icon name={nav ? "close" : "menu"} /></button>}
-        <Link href="/" className="rounded px-1 text-[15px] font-semibold tracking-[0.14em] max-sm:sr-only">ATMOSPHERE</Link>
+        <Link href="/" className="rounded px-1 text-[15px] font-semibold tracking-[0.14em] [text-shadow:0_0_6px_#050914,0_1px_3px_#050914] max-sm:sr-only">ATMOSPHERE</Link>
         <div className="!pointer-events-none flex min-w-0 flex-1 justify-center [&>*]:pointer-events-auto" style={phone ? undefined : { paddingRight: Math.max(0, panelW - 260) }}><Search /></div>
         <Alerts />
         <Share />
@@ -110,7 +112,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="pointer-events-none absolute z-10 flex flex-col gap-2 [&>*]:pointer-events-auto" style={phone ? { left: 8, right: 8, bottom: panel ? "calc(42vh + 8px)" : 56 } : { left: tablet ? 64 : 184, right: panelW + 12, bottom: 12 }}>
         <div className="!pointer-events-none flex items-end justify-between gap-3">
-          <div className="pointer-events-auto w-[300px] max-w-[calc(100%-52px)]"><Legend /></div>
+          <div className="pointer-events-auto w-[300px] max-w-[calc(100%-52px)] space-y-2"><Ground /><Legend /></div>
           <div className="pointer-events-auto relative flex flex-col items-end gap-1.5">
             {!phone && <Readout />}
             {menu && <div className="glass absolute bottom-0 right-12 z-30 max-h-[min(70vh,640px)] w-[290px] overflow-y-auto rounded-lg p-4 shadow-2xl"><MapMenu /></div>}
@@ -118,6 +120,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <button className="icon-btn" aria-label={`${t("map")}, ${t("layers")}`} title={`${t("map")}, ${t("layers")}`} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="layers" /></button>
               <button className="icon-btn" aria-label={t("zoomIn")} onClick={() => zoomBy(1)}><Icon name="plus" /></button>
               <button className="icon-btn" aria-label={t("zoomOut")} onClick={() => zoomBy(-1)}><Icon name="minus" /></button>
+              <button className="icon-btn text-[12.5px] font-semibold" aria-label={t("tilt")} title={t("tilt")} aria-pressed={tilted} onClick={toggleTilt}>3D</button>
               <button className="icon-btn" aria-label={t("reset")} title={t("reset")} onClick={resetView}><Icon name="explore" /></button>
             </div>
           </div>

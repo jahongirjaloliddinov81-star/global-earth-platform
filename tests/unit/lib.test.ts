@@ -5,6 +5,7 @@ import { FIELDS, paletteColor } from "@/lib/fields";
 import { advect, astronomicalSeason, compass, dayLengthHours, distanceKm, mercX, mercY, moonPhase, parseCoord, solarElevation, subsolarPoint, uvToCurrent, uvToWind, wrapLon } from "@/lib/geo";
 import { GIBS_BY_ID, gibsDate } from "@/lib/gibs";
 import { fmt, type UnitPrefs } from "@/lib/units";
+import { readPhoto } from "@/map/imagery";
 import { DEFAULT_PREFS, fromQuery, getState, readPrefs, toQuery } from "@/lib/store";
 import { mergePrefs } from "@/lib/account";
 import { trackFor } from "@/ui/Timeline";
@@ -138,6 +139,22 @@ describe("layers and time", () => {
   });
 });
 
+describe("photograph details from Esri", () => {
+  const row = (m: string, date: string, min: string, max: string, source = "Vantor") => ({ attributes: { "RESOLUTION (M)": m, "DATE (YYYYMMDD)": date, SOURCE_INFO: source, MinMapLevel: min, MaxMapLevel: max } });
+  const answer = { results: [row("15", "19990101", "0", "12"), row("0.34", "20250510", "13", "18")] };
+  it("describes the photograph drawn at that level", () => {
+    expect(readPhoto(answer, 10)).toEqual({ metres: 15, date: "1999-01-01", source: "Vantor" });
+    expect(readPhoto(answer, 17)?.metres).toBe(0.34);
+  });
+  it("past the last level, describes the one still on screen", () => expect(readPhoto(answer, 20)?.date).toBe("2025-05-10"));
+  it("never invents a value", () => {
+    expect(readPhoto({ results: [] }, 12)).toBeNull();
+    expect(readPhoto({ error: { code: 498 } }, 12)).toBeNull();
+    expect(readPhoto({ results: [row("Null", "Null", "0", "19")] }, 12)).toBeNull();
+    expect(readPhoto({ results: [row("0.5", "Null", "0", "19", "Null")] }, 12)).toEqual({ metres: 0.5, date: null, source: null });
+  });
+});
+
 describe("links and saved settings", () => {
   const now = Date.parse("2026-12-03T12:00Z");
   it("round-trips a view", () => {
@@ -145,6 +162,11 @@ describe("links and saved settings", () => {
     const { patch, view } = fromQuery(toQuery(s, { lat: 10, lon: 20, zoom: 3 }), now);
     expect(view).toEqual({ lat: 10, lon: 20, zoom: 3 });
     expect(patch).toMatchObject({ projection: "mercator", basemap: "terrain", field: "wind", time: s.time, selection: s.selection });
+  });
+  it("keeps the tilt of a shared close-up", () => {
+    const v = { lat: 41.31112, lon: 69.27971, zoom: 17.5, pitch: 60, bearing: -45 };
+    expect(fromQuery(toQuery(getState(), v), now).view).toEqual(v);
+    expect(fromQuery("?at=41,69,12,500,0", now).view).toEqual({ lat: 41, lon: 69, zoom: 12 });
   });
   it("ignores hostile or broken links", () => {
     const { patch, view } = fromQuery("?at=999,0,1&layer=constructor&map=evil&pin=,&image=__proto__&time=x&show=borders,hack", now);

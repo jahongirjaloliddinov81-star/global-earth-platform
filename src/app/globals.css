@@ -53,9 +53,13 @@ input[type="checkbox"] { accent-color: #38bdf8; width: 15px; height: 15px; }
 
 /* MapLibre */
 .maplibregl-map { font: inherit !important; background: radial-gradient(ellipse 70% 80% at 50% 50%, #0b1930 0%, #070f1f 45%, #050914 80%); }
+.maplibregl-map.near { background: #cfdfec; }
 .maplibregl-ctrl-attrib { background: rgba(9, 19, 33, 0.8) !important; color: #94a3b8 !important; font-size: 10.5px; }
 .maplibregl-ctrl-attrib a { color: #c3d0e0 !important; }
 .maplibregl-ctrl-attrib-button { filter: invert(0.8); }
+/* Credits sit under the panel switch, clear of the panel, the timeline and the header. */
+.earth .maplibregl-ctrl-top-right { top: 112px; right: var(--panel, 0); max-width: min(420px, 90%); transition: right 0.25s; }
+@media (max-width: 759px) { .earth .maplibregl-ctrl-top-right { top: 56px; } }
 
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
 .sweep { animation: sweep 1.3s ease-in-out infinite; }
