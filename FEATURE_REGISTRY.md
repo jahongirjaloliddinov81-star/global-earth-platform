@@ -50,7 +50,7 @@ Status on 3 December 2026. **Full**: works with real data. **Partial**: works wi
 | Time machine | Full | Each dataset moves in its own steps |
 | Data Center | Full | One server process's view |
 | Saved places, layers, history, units, clock | Full | |
-| Account sync | Partial | Built and database-tested. Sign-up by email has not been tried by a real person |
+| Account sync | Partial | Sync tested with a simulated service, row locks tested in the database. Sign-up by email has not been tried by a real person |
 | Shareable links, full screen | Full | |
 | English, Uzbek, Russian | Partial | Menus and controls. Panel text is English. Needs a native check |
 | Keyboard, screen reader labels, reduced motion | Partial | Built in, but no formal audit |
