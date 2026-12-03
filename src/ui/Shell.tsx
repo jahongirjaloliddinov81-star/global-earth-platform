@@ -98,7 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       {ready === "loading" && <p role="status" className="breathe pointer-events-none absolute inset-0 grid place-items-center text-muted">{t("loading")}</p>}
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-3 [&>*]:pointer-events-auto">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-3 [&>*]:pointer-events-auto [&_.icon-btn]:text-ink [&_.icon-btn]:[filter:drop-shadow(0_0_2px_#050914)_drop-shadow(0_0_3px_#050914)]">
         {phone && <button className="icon-btn" aria-label={t("menu")} aria-expanded={nav} onClick={() => setNav(!nav)}><Icon name={nav ? "close" : "menu"} /></button>}
         <Link href="/" className="rounded px-1 text-[15px] font-semibold tracking-[0.14em] [text-shadow:0_0_6px_#050914,0_1px_3px_#050914] max-sm:sr-only">ATMOSPHERE</Link>
         <div className="!pointer-events-none flex min-w-0 flex-1 justify-center [&>*]:pointer-events-auto" style={phone ? undefined : { paddingRight: Math.max(0, panelW - 260) }}><Search /></div>

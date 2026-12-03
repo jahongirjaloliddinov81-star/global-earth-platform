@@ -112,6 +112,8 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
 
   await new Promise<void>((r) => m.once("style.load", () => r()));
   if (map !== m) { m.remove(); return () => {}; } // a newer mount took over while this one was loading
+  const credits = setTimeout(() => m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"), 9000); // the button brings them back
+  stop.push(() => clearTimeout(credits));
   if (!view) m.jumpTo({ zoom: fitZoom() });
   addIcons(m);
   m.addLayer(field, "anchor-field");
@@ -164,12 +166,15 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   // Weather and night shading are painted on a smooth sphere and fade out on the way down. The ground rises as they leave.
   let raised = false;
   function raise(s: State) {
-    const on = s.overlays.relief && m.getZoom() >= (s.field ? 10 : 8.7) - (raised ? 0.3 : 0);
+    const z = m.getZoom();
+    // Near the poles MapLibre tears raised ground apart while it turns the globe into a flat map (zoom 11 to 12).
+    const torn = s.projection === "globe" && Math.abs(m.getCenter().lat) > 65 && z > 10.9 && z < 12.05;
+    const on = s.overlays.relief && !torn && z >= (s.field ? 10 : 8.7) - (raised ? 0.3 : 0);
     m.getContainer().classList.toggle("near", m.getZoom() > 11); // the ground ends a pixel short of the sky: see globals.css
     if (on !== raised) { raised = on; m.setTerrain(on ? { source: "ground", exaggeration: 1 } : null); }
   }
   m.on("movestart", () => { if (tileTrouble.get()) tileTrouble.set(null); });
-  m.on("zoom", () => raise(getState()));
+  m.on("move", () => raise(getState()));
   m.on("pitch", () => show(getState()));
   m.on("moveend", () => resting.set(getView()));
   let aborter: AbortController | null = null;
