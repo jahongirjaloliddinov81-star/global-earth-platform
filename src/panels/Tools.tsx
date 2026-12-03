@@ -11,6 +11,7 @@ import { flyTo } from "@/map/controller";
 import { LANGUAGES, useT } from "@/i18n";
 import { goTo } from "@/ui/Search";
 import { ago, Async, Block, Empty, Row, useNow, utcText } from "@/ui/bits";
+import { Account } from "./Account";
 import { Intro } from "./shared";
 
 // ─── Satellite ────────────────────────────────────────────────────────────
@@ -172,7 +173,7 @@ export function Settings() {
   const units = (x: Partial<typeof p.units>) => setPrefs({ units: { ...p.units, ...x } });
   return (
     <>
-      <Intro title={t("settings")}>Saved in this browser only. No account is needed.</Intro>
+      <Intro title={t("settings")}>Saved in this browser. An account is only needed to sync between devices.</Intro>
       <Choice label="Language" value={p.lang} options={LANGUAGES.map((l) => [l.id, l.name])} onChange={(lang) => setPrefs({ lang })} />
       {p.lang !== "en" && <p className="pb-4 text-[12.5px] text-muted">Menus and controls are translated. Panel text is still in English.</p>}
       <Choice label="Temperature" value={p.units.temp} options={[["C", "Celsius"], ["F", "Fahrenheit"]]} onChange={(temp) => units({ temp })} />
@@ -180,6 +181,7 @@ export function Settings() {
       <Choice label="Distance, rain and pressure" value={p.units.system} options={[["metric", "Metric"], ["imperial", "Imperial"]]} onChange={(system) => units({ system })} />
       <Choice label="Timeline clock" value={p.clock} options={[["device", "My time zone"], ["utc", "UTC"]]} onChange={(clock) => setPrefs({ clock })} />
       <Choice label="Motion" value={p.motion} options={[["auto", "Follow my system"], ["reduced", "Reduce motion"]]} onChange={(motion) => setPrefs({ motion })} />
+      <Account />
       <Block title={t("saved")}>
         {p.favorites.length ? <ul>{p.favorites.map((f) => <li key={f.name + f.lat} className="row"><button className="!text-ink hover:underline" onClick={() => goTo({ ...f, type: "place" })}>{f.name}</button><button className="text-[12.5px] text-muted hover:text-ink" aria-label={`Remove ${f.name}`} onClick={() => setPrefs({ favorites: p.favorites.filter((x) => x !== f) })}>Remove</button></li>)}</ul> : <Empty>Use the star beside a place name to keep it here.</Empty>}
       </Block>

@@ -87,6 +87,10 @@ export interface SearchHit {
 
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[ʻʼ‘’'`]/g, "").trim();
 
+/** Bundled places answer at once; online sources join only if they are quick. A late answer still fills the cache for the next keystroke. */
+const within = <T,>(p: Promise<T[]>, ms: number): Promise<T[]> =>
+  Promise.race([p.catch(() => []), new Promise<T[]>((r) => setTimeout(r, ms, []))]);
+
 /** Lower is better; null means no match. */
 export function score(name: string, q: string): number | null {
   const n = fold(name);
@@ -109,9 +113,9 @@ export async function search(raw: string, language: string): Promise<SearchHit[]
 
   const [{ list }, cities, volcanoes, events] = await Promise.all([
     loadGeo(),
-    geocode(query, language).catch(() => []),
-    loadVolcanoes().then((v) => v.data, () => []),
-    q.length > 2 ? loadEvents().then((e) => e.data, () => []) : [],
+    within(geocode(query, language), 4000),
+    within(loadVolcanoes().then((v) => v.data), 1200),
+    q.length > 2 ? within(loadEvents().then((e) => e.data), 1200) : [],
   ]);
   const out: (SearchHit & { s: number })[] = [];
   for (const f of list) {

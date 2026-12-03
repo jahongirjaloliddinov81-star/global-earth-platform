@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { hasSession, startSync } from "@/lib/account";
 import { useApi } from "@/lib/api";
 import { SECTIONS, sectionFromPath } from "@/lib/sections";
 import { applySection, fromQuery, getState, readPrefs, set, toQuery, useStore } from "@/lib/store";
@@ -42,6 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
     set({ prefs: readPrefs(prefs) });
     applySection(sectionFromPath(location.pathname) === "explore" ? "" : location.pathname.slice(1));
     set(link.patch);
+    if (hasSession()) void startSync();
     let stop: (() => void) | undefined, gone = false;
     createMap(holder.current!, link.view ?? (link.patch.selection ? { ...link.patch.selection, zoom: 4 } : null)).then((f) => { if (gone) f(); else stop = f; }, (e) => { console.error(e); mapReady.set("unsupported"); });
     return () => { gone = true; stop?.(); };
@@ -103,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!phone && <button className="icon-btn" aria-label={t("fullscreen")} title={t("fullscreen")} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.(); }}><Icon name="full" /></button>}
       </header>
 
-      {!phone && <nav aria-label="Sections" className={`absolute bottom-3 left-2 top-16 z-10 overflow-y-auto ${tablet ? "w-11" : "w-[160px]"}`}>{navList(tablet)}</nav>}
+      {!phone && <nav aria-label="Sections" className={`glass absolute left-2 top-16 z-10 max-h-[calc(100%-76px)] overflow-y-auto rounded-lg p-1 ${tablet ? "w-12" : "w-[168px]"}`}>{navList(tablet)}</nav>}
       {phone && nav && <nav aria-label="Sections" className="glass absolute inset-x-2 top-14 z-40 max-h-[75vh] overflow-y-auto rounded-lg p-2">{navList(false)}</nav>}
 
       <div className="pointer-events-none absolute z-10 flex flex-col gap-2 [&>*]:pointer-events-auto" style={phone ? { left: 8, right: 8, bottom: panel ? "calc(42vh + 8px)" : 56 } : { left: tablet ? 64 : 184, right: panelW + 12, bottom: 12 }}>
@@ -135,7 +137,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
-        <div className={`min-h-0 flex-1 overflow-y-auto px-5 pb-10 ${phone ? "pt-4" : "pt-16"}`}>{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto px-5 pb-10 ${phone ? "pt-4" : "mt-14 pt-2"}`}>{children}</div>
       </aside>
       {!phone && (
         <button className="glass absolute top-16 z-20 grid h-11 w-6 place-items-center rounded-l-md border-r-0 text-soft hover:text-ink" style={{ right: panelW, transition: "right .25s" }} aria-label={panel ? "Hide panel" : "Show panel"} aria-expanded={panel} aria-controls="panel" onClick={() => setPanel(!panel)}>

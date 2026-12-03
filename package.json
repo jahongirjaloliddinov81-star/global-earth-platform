@@ -14,9 +14,11 @@
     "test:live": "node scripts/live.mjs",
     "test:e2e": "playwright test",
     "smoke": "node scripts/smoke.mjs",
-    "geo": "node scripts/build-geo.mjs"
+    "geo": "node scripts/build-geo.mjs",
+    "docs": "node scripts/build-docs.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "d3-contour": "^4.0.3",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",

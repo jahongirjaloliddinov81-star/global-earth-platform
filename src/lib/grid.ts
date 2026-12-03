@@ -30,7 +30,9 @@ export function sampleGrid(g: DecodedGrid, lat: number, lon: number): number[] |
   const fx = x - Math.floor(x), fy = y - j, i1 = (i + 1) % nx;
   const out: number[] = [];
   for (const d of g.data) {
-    const v = (d[j * nx + i] * (1 - fx) + d[j * nx + i1] * fx) * (1 - fy) + (d[(j + 1) * nx + i] * (1 - fx) + d[(j + 1) * nx + i1] * fx) * fy;
+    // A missing neighbour with no weight must not blank a point that lies exactly on the grid.
+    const part = (k: number, w: number) => (w ? d[k] * w : 0);
+    const v = part(j * nx + i, (1 - fx) * (1 - fy)) + part(j * nx + i1, fx * (1 - fy)) + part((j + 1) * nx + i, (1 - fx) * fy) + part((j + 1) * nx + i1, fx * fy);
     if (Number.isNaN(v)) return null;
     out.push(v);
   }
