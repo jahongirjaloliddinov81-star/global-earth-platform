@@ -101,6 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="max-w-sm"><h2 className="text-lg font-semibold">The Earth could not be downloaded</h2><p className="mt-2 text-soft">The connection keeps dropping. Search, forecasts and lists still work in the panel.</p><button className="btn mt-4" onClick={() => location.reload()}>{t("retry")}</button></div>
         </div>
       )}
+      {ready === "loading" && <div aria-hidden="true" className="poster"><i /></div>}
       {ready === "loading" && <p role="status" className="breathe pointer-events-none absolute inset-0 grid place-items-center text-muted">{t("loading")}</p>}
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-3 [&>*]:pointer-events-auto [&_.icon-btn]:text-ink [&_.icon-btn]:[filter:drop-shadow(0_0_2px_#050914)_drop-shadow(0_0_3px_#050914)]">

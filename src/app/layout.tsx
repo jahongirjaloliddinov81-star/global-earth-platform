@@ -5,7 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import { FIRST_FILES } from "@/map/engine";
 
-const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext", "cyrillic"] });
+const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext", "cyrillic"], preload: false }); // on slow lines the app code must come before the font
 
 export const metadata: Metadata = {
   title: { default: "ATMOSPHERE, a living digital planet", template: "%s | ATMOSPHERE" },
