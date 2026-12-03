@@ -1,5 +1,8 @@
 // TEMPORARY: verifies the Esri key on the preview. Returns statuses only, never the key. Removed before the upgrade.
-const KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY ?? "";
+const BUILT = process.env.NEXT_PUBLIC_ARCGIS_API_KEY ?? "";
+const NAME = ["NEXT", "PUBLIC", "ARCGIS", "API", "KEY"].join("_"); // computed, so the build cannot inline it
+const RUNTIME = process.env[NAME] ?? "";
+const KEY = RUNTIME || BUILT;
 const tile = (lat: number, lon: number, z: number) => {
   const x = Math.floor(((lon + 180) / 360) * 2 ** z);
   const y = Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z);
@@ -28,6 +31,9 @@ export async function GET(req: Request) {
   };
   const tiles = Object.fromEntries(await Promise.all(Object.entries(referers).map(async ([k, r]) => [k, await probe(tile(...T), r)])));
   return Response.json({
+    environment: process.env.VERCEL_ENV, branch: process.env.VERCEL_GIT_COMMIT_REF, commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
+    builtLength: BUILT.length, runtimeLength: RUNTIME.length,
+    publicNames: Object.keys(process.env).filter((k) => /ARCGIS|ESRI|^NEXT_PUBLIC_/i.test(k)).map((k) => `${k} (${process.env[k]?.length ?? 0})`),
     configured: KEY.length > 0, length: KEY.length, trimmed: KEY === KEY.trim(),
     tashkentByReferrer: tiles, namangan: await probe(tile(...N), `${site}/`), styleService: await probe(style, `${site}/`),
   }, { headers: { "cache-control": "no-store" } });
