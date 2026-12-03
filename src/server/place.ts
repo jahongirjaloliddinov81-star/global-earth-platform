@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Geometry, Position } from "geojson";
 import { parseCoord } from "@/lib/geo";
+import { fold, score, type SearchHit } from "@/lib/places";
 import type { Provenance } from "@/lib/types";
 import { geocode, loadElevation } from "./point";
 import { loadEvents, loadVolcanoes } from "./events";
@@ -80,31 +81,16 @@ export async function shapeOf(id: string) {
   return { feature: f, geometry: Object.hasOwn(shapes, id) ? shapes[id] : { type: "Point" as const, coordinates: [f.lon, f.lat] } };
 }
 
-export interface SearchHit {
-  key: string; name: string; type: string; detail: string; lat: number; lon: number;
-  bbox?: Feature["bbox"]; featureId?: string; eventId?: string;
-}
-
-export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[ʻʼ‘’'`]/g, "").trim();
-
 /** Bundled places answer at once; online sources join only if they are quick. A late answer still fills the cache for the next keystroke. */
 const within = <T,>(p: Promise<T[]>, ms: number): Promise<T[]> =>
   Promise.race([p.catch(() => []), new Promise<T[]>((r) => setTimeout(r, ms, []))]);
 
-/** Lower is better; null means no match. */
-export function score(name: string, q: string): number | null {
-  const n = fold(name);
-  if (n === q) return 0;
-  if (n.startsWith(q)) return 1;
-  if (n.split(/[\s\-(,]+/).some((w) => w.startsWith(q))) return 2;
-  return q.length > 3 && n.includes(q) ? 3 : null;
-}
-
+/** Countries, waters, landforms, cities by population, volcanoes and current events. Everything smaller comes from lib/places. */
 export async function search(raw: string, language: string): Promise<SearchHit[]> {
   const query = raw.trim().slice(0, 80);
   if (query.length < 2) return [];
   const c = parseCoord(query);
-  if (c) return [{ key: "coord", name: `${c.lat}, ${c.lon}`, type: "coordinates", detail: "", ...c }];
+  if (c) return [{ key: "coord", name: `${c.lat}, ${c.lon}`, type: "coordinates", detail: "", s: 0, ...c }];
   const q = fold(query);
   const best = (...names: (string | undefined | null)[]) => names.reduce<number | null>((m, n) => {
     const s = n ? score(n, q) : null;
@@ -113,21 +99,23 @@ export async function search(raw: string, language: string): Promise<SearchHit[]
 
   const [{ list }, cities, volcanoes, events] = await Promise.all([
     loadGeo(),
-    within(geocode(query, language), 4000),
-    within(loadVolcanoes().then((v) => v.data), 1200),
-    q.length > 2 ? within(loadEvents().then((e) => e.data), 1200) : [],
+    within(geocode(query, language), 2000),
+    within(loadVolcanoes().then((v) => v.data), 800),
+    q.length > 2 ? within(loadEvents().then((e) => e.data), 800) : [],
   ]);
-  const out: (SearchHit & { s: number })[] = [];
+  const out: SearchHit[] = [];
   for (const f of list) {
     const s = best(f.name, f.ru);
     if (s != null) out.push({ s: s + f.rank * 0.12, key: f.id, featureId: f.id, name: language === "ru" && f.ru ? f.ru : f.name, type: f.type, detail: f.region ?? "", lat: f.lat, lon: f.lon, bbox: f.bbox });
   }
   cities.forEach((p) => {
     // A million people outweighs one step of name match.
-    const weight = 1.3 - Math.min(1.2, Math.log10((p.population ?? 0) + 1) / 5.5);
+    // Without residents (an airport, a farm) the name alone proves little.
+    const weight = p.population ? 1.3 - Math.min(1.2, Math.log10(p.population + 1) / 5.5) : 2;
+    const people = p.population ?? 0;
     const type = p.feature_code?.startsWith("PPL") ? "city" : p.feature_code?.startsWith("AIR") ? "airport" : "place";
     if (p.feature_code?.startsWith("PCL")) return; // countries already come with geometry
-    out.push({ s: (best(p.name) ?? 1.5) + weight, key: `g${p.id}`, name: p.name, type, detail: [p.admin1, p.country].filter(Boolean).join(", "), lat: p.latitude, lon: p.longitude });
+    out.push({ s: (best(p.name) ?? 1.5) + weight, key: `g${p.id}`, name: p.name, type, detail: [p.admin1, p.country].filter(Boolean).join(", "), lat: p.latitude, lon: p.longitude, zoom: type === "airport" ? 13 : people > 1e6 ? 10.5 : people > 1e5 ? 11.5 : 13 });
   });
   for (const v of volcanoes) {
     const s = best(v.name);
@@ -137,5 +125,5 @@ export async function search(raw: string, language: string): Promise<SearchHit[]
     const s = best(e.title);
     if (s != null) out.push({ s: s + 1.5, key: e.id, eventId: e.id, name: e.title, type: e.kind, detail: [e.severity, e.provider].filter(Boolean).join(", "), lat: e.lat, lon: e.lon });
   }
-  return out.sort((a, b) => a.s - b.s).slice(0, 12).map(({ key, name, type, detail, lat, lon, bbox, featureId, eventId }) => ({ key, name, type, detail, lat, lon, bbox, featureId, eventId }));
+  return out.sort((a, b) => a.s - b.s).slice(0, 12);
 }

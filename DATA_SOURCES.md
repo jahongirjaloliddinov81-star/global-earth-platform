@@ -222,6 +222,19 @@ Every dataset below was requested successfully while the app was built, except t
 - Licence: CC BY 4.0; free tier is non-commercial only
 - Credit: GeoNames via Open-Meteo.com
 
+### Nominatim place search
+
+- Provider: [OpenStreetMap](https://nominatim.org/)
+- Request: nominatim.openstreetmap.org/search (JSON), only when someone presses Enter. NOMINATIM_OFF=1 switches it off
+- Class: reference
+- Coverage: Global; as complete as local mappers made it
+- Resolution: Building
+- Period and steps: Static
+- Updated: Continuous. Cached here for 7 d
+- Key: not needed
+- Licence: ODbL. Free service for moderate use: on request only, one request a second for the whole site
+- Credit: © OpenStreetMap contributors
+
 ### Countries, waters and landforms
 
 - Provider: [Natural Earth](https://www.naturalearthdata.com/)
@@ -477,6 +490,7 @@ The browser loads these straight from their hosts.
 | --- | --- | --- | --- | --- |
 | Close-up photographs | Esri World Imagery, ibasemaps-api.arcgis.com | 15 m worldwide, 0.15 to 1 m in most inhabited places, level 19 at most | NEXT_PUBLIC_ARCGIS_API_KEY. 2 million tiles a month free, then 0.15 USD per 1,000 if pay-as-you-go is on. It is off | ArcGIS Location Platform terms. "Powered by Esri" and the data credit must stay visible. No bulk download |
 | Age and resolution of a photograph | Esri public World Imagery, services.arcgisonline.com | One lookup when the view comes to rest | None | Same service description |
+| Search while typing | Photon by komoot, photon.komoot.io, asked by the browser | OpenStreetMap names, worldwide | None. Fair use, no promise of availability | ODbL, credit required |
 | Regional imagery | Sentinel-2 cloudless 2016, EOX | 10 m | None | CC BY 4.0 |
 | Global imagery | Blue Marble, NASA GIBS | 500 m | None | Public domain |
 | Raised terrain | Mapterhorn, tiles.mapterhorn.com | 30 m worldwide, used to zoom 12 | None | Copernicus GLO-30 and national open data; commercial use allowed |

@@ -46,6 +46,11 @@ export class NightLayer extends BaseLayer {
     this.mesh = new WorldMesh(gl);
     this.lights = texture(gl, gl.LINEAR, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  private asked = false;
+  private load(gl: WebGL2RenderingContext) {
+    this.asked = true;
     const img = new Image();
     img.onload = () => {
       if (this.removed || gl.isContextLost()) return;
@@ -59,12 +64,13 @@ export class NightLayer extends BaseLayer {
       this.ready = true;
       this.map.triggerRepaint();
     };
-    img.src = "/textures/night-lights.jpg";
+    img.src = "/textures/night-lights.webp";
   }
 
   render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput) {
     const z = this.map.getZoom();
     if (!this.visible || z > 9) return;
+    if (!this.asked) this.load(gl);
     const { u, globe } = this.programs.use(args);
     this.blend();
     const sun = subsolarPoint(new Date(this.time));

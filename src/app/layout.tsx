@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { preconnect } from "react-dom";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
@@ -11,7 +12,11 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#050914", colorScheme: "dark" };
 
+/** The map talks to these hosts first; opening the connections early saves a round trip each on slow lines. */
+const HOSTS = ["https://gibs.earthdata.nasa.gov", "https://tiles.openfreemap.org", "https://ibasemaps-api.arcgis.com"];
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  for (const h of HOSTS) preconnect(h, { crossOrigin: "anonymous" });
   return (
     <html lang="en" className={`${geist.variable} antialiased`}>
       <body>{children}</body>

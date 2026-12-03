@@ -8,11 +8,10 @@ const ABOUT = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imag
 /** blankTile=false makes Esri answer 404 where it has no photograph, so the sharpest real one stays on screen. */
 export const PHOTO_TILES = KEY ? `${ROOT}/tile/{z}/{y}/{x}?blankTile=false&token=${KEY}` : null;
 export const PHOTO_CREDIT = "Esri, Vantor, Earthstar Geographics, and the GIS User Community";
-/** Map zoom where photographs start to fade in over Sentinel-2. Below it, 10 m Sentinel-2 has all the detail the screen can show. */
-export const PHOTO_ZOOM = 11;
-/** The Sentinel-2 mosaic has only a white cut-out of Antarctica, so it ends here and photographs start earlier. */
-export const ANTARCTIC = -60, ANTARCTIC_ZOOM = 6;
-export const photosFrom = (lat: number) => (lat < ANTARCTIC ? ANTARCTIC_ZOOM : PHOTO_ZOOM);
+/** Map zoom where photographs start to fade in over Blue Marble, which runs out of detail at 7. */
+export const PHOTO_ZOOM = 6.5;
+/** The Sentinel-2 mosaic has only a white cut-out of Antarctica, so it ends here. */
+export const ANTARCTIC = -60;
 
 export interface Photo { metres: number; date: string | null; source: string | null }
 

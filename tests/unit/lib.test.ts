@@ -5,6 +5,8 @@ import { FIELDS, paletteColor } from "@/lib/fields";
 import { advect, astronomicalSeason, compass, dayLengthHours, distanceKm, mercX, mercY, moonPhase, parseCoord, solarElevation, subsolarPoint, uvToCurrent, uvToWind, wrapLon } from "@/lib/geo";
 import { GIBS_BY_ID, gibsDate } from "@/lib/gibs";
 import { fmt, type UnitPrefs } from "@/lib/units";
+import { mergeHits, photonUrls, readKind, readNominatim, readPhoton } from "@/lib/places";
+import { simplifyPolygons } from "../../scripts/simplify.mjs";
 import { readPhoto } from "@/map/imagery";
 import { DEFAULT_PREFS, fromQuery, getState, readPrefs, toQuery } from "@/lib/store";
 import { mergePrefs } from "@/lib/account";
@@ -139,6 +141,48 @@ describe("layers and time", () => {
   });
 });
 
+describe("finding anything by name or kind", () => {
+  it("understands kinds in three languages, before or after the place", () => {
+    expect(readKind("schools in Namangan")).toEqual({ tag: "amenity:school", where: "namangan", sure: true });
+    expect(readKind("Namangandagi maktablar")).toEqual({ tag: "amenity:school", where: "namangan", sure: true });
+    expect(readKind("Namangan maktablari")).toEqual({ tag: "amenity:school", where: "namangan", sure: true });
+    expect(readKind("аптека Ташкент")).toEqual({ tag: "amenity:pharmacy", where: "ташкент", sure: false });
+    expect(readKind("doʻkon")).toEqual({ tag: "shop", where: "", sure: true });
+    expect(readKind("детский сад")).toEqual({ tag: "amenity:kindergarten", where: "", sure: true });
+  });
+  it("leaves names alone", () => {
+    expect(readKind("Heathrow airport")?.sure).toBe(false);
+    expect(readKind("Harvard University")?.sure).toBe(false);
+    expect(readKind("Bank of America")).toBeNull();
+    for (const q of ["12-maktab Namangan", "Korzinka", "Parkent", "Bankside"]) expect(readKind(q)).toBeNull();
+  });
+  it("asks near the view only when zoomed in", () => {
+    const at = { lat: 41, lon: 71.67, zoom: 12 };
+    expect(photonUrls("pharmacy", "en", at)[0]).toContain("reverse?lat=41.000&lon=71.670&osm_tag=amenity%3Apharmacy");
+    expect(photonUrls("pharmacy", "en", { ...at, zoom: 2 })).toHaveLength(1);
+    expect(photonUrls("Paris", "uz", null)[0]).not.toContain("lang");
+  });
+  const f = (p: object, c = [71.65, 41]) => ({ geometry: { coordinates: c }, properties: p });
+  it("reads results, with the outline turned to west, south, east, north", () => {
+    const [h] = readPhoton({ features: [f({ osm_type: "R", osm_id: 1, osm_key: "place", osm_value: "county", type: "county", name: "Pap District", state: "Namangan Province", country: "Uzbekistan", extent: [70.3, 41.4, 71.3, 40.6] })] }, "Pop tumani", false);
+    expect(h).toMatchObject({ name: "Pap District", type: "county", detail: "Namangan Province, Uzbekistan", bbox: [70.3, 40.6, 71.3, 41.4] });
+  });
+  it("prefers the famous city to a village nearby, and the right number", () => {
+    const row = (place_id: number, name: string, importance: number) => ({ place_id, name, importance, display_name: name, category: "place", type: "city", lat: "40", lon: "67" });
+    const first = (rows: object[], q: string) => mergeHits(readNominatim(rows, q))[0].key;
+    expect(first([row(1, "Samarkand", 0.1), row(2, "Samarkand", 0.62)], "Samarqand")).toBe("n2");
+    expect(first([row(1, "Namangan 46-maktab", 0), row(2, "Namangan 12-maktab", 0)], "12-maktab Namangan")).toBe("n2");
+  });
+  it("survives broken answers", () => {
+    expect(readPhoton(null, "x", false)).toEqual([]);
+    expect(readPhoton({ features: [{}, f({}), f({ name: "A" }, [500, 0]), f({ name: "B" }, [])] }, "x", false)).toEqual([]);
+  });
+  it("puts the best first and drops repeats", () => {
+    const h = (key: string, name: string, s: number, lat = 41, zoom = 17) => ({ key, name, s, lat, lon: 71, zoom, type: "x", detail: "" });
+    expect(mergeHits([h("a", "Korzinka", 1), h("b", "Korzinka", 1.1, 41.001), h("c", "Korzinka", 1.2, 41.05)], [h("d", "Namangan", 0)]).map((x) => x.key)).toEqual(["d", "a", "c"]);
+  });
+});
+
 describe("photograph details from Esri", () => {
   const row = (m: string, date: string, min: string, max: string, source = "Vantor") => ({ attributes: { "RESOLUTION (M)": m, "DATE (YYYYMMDD)": date, SOURCE_INFO: source, MinMapLevel: min, MaxMapLevel: max } });
   const answer = { results: [row("15", "19990101", "0", "12"), row("0.34", "20250510", "13", "18")] };
@@ -157,6 +201,18 @@ describe("photograph details from Esri", () => {
     expect(readPhoto({ error: { code: 498 } }, 12)).toBeNull();
     expect(readPhoto({ results: [row("Null", "Null", "0", "19")] }, 12)).toBeNull();
     expect(readPhoto({ results: [row("0.5", "Null", "0", "19", "Null")] }, 12)).toEqual({ metres: 0.5, date: null, source: null });
+  });
+});
+
+describe("thinning borders", () => {
+  it("keeps a shared border identical on both sides", () => {
+    const wall = Array.from({ length: 21 }, (_, i) => [10 + (i % 2) * 0.01 + (i === 10 ? 1 : 0), i]);
+    const west = [[0, 0], ...wall, [0, 20], [0, 0]], east = [[20, 20], ...wall.toReversed(), [20, 0], [20, 20]];
+    const out = simplifyPolygons([west, east].map((r) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [r] } })), 0.05);
+    const on = (i: number) => new Set((out[i].geometry.coordinates[0] as number[][]).filter((p) => p[0] >= 10 && p[0] < 12).map(String));
+    expect(on(0)).toEqual(on(1));
+    expect(on(0).size).toBeLessThan(10);
+    expect(on(0)).toContain("11,10");
   });
 });
 

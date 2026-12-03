@@ -2,6 +2,7 @@
 //   public/geo/*.json  light map layers fetched by the browser
 //   data/geo/*.json    full feature geometry and the search gazetteer, read only by the server
 // Run with: npm run geo
+import { simplifyPolygons } from "./simplify.mjs";
 import fs from "node:fs/promises";
 
 const NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/";
@@ -122,7 +123,7 @@ const cFeatures = countries.features.map(({ properties: p, geometry }) => {
   });
   return feat(g, { id: gazetteer.at(-1).id, name: p.NAME_LONG, color: p.MAPCOLOR7, x: p.LABEL_X, y: p.LABEL_Y, rank: p.LABELRANK });
 });
-await write("public/geo/countries.json", fc(cFeatures));
+await write("public/geo/countries.json", fc(simplifyPolygons(cFeatures, 0.03))); // drawn below zoom 5 only, where 0.03° is about a pixel
 await write("public/geo/country-labels.json", fc(cFeatures.map((f) => feat({ type: "Point", coordinates: [f.properties.x, f.properties.y] }, { name: f.properties.name, rank: f.properties.rank }))));
 await write("public/geo/admin1.json", fc(adm1.features.map((f) => feat(round(f.geometry, 2), {}))));
 await write("public/geo/rivers.json", fc(rivers50.features.map((f) => feat(round(f.geometry, 2), { name: f.properties.name, rank: f.properties.scalerank }))));

@@ -3,15 +3,21 @@ import { decodeGrid, sampleGrid } from "@/lib/grid";
 import type { EarthEvent, GridHeader } from "@/lib/types";
 import { dedupeQuakes, normalizeEonet, normalizeGdacs, normalizeUsgs, parseFires } from "@/server/events";
 import { decodeGrib2, findIdx, parseIdx } from "@/server/grib2";
-import { encodeGrid, gfsCandidates, parseDods } from "@/server/grids";
+import { encodeGrid, gfsCandidates, halve, parseDods } from "@/server/grids";
 import { allow, HttpError, readDate, readNumber, route } from "@/server/http";
-import { contains, describe as describePlace, score, search } from "@/server/place";
+import { score } from "@/lib/places";
+import { contains, describe as describePlace, search } from "@/server/place";
 import { activeSeries, dayIndex, parseGistemp, parseSeaLevel, summarizeSeaIce } from "@/server/science";
 import { cached, healthOf, request, UpstreamError } from "@/server/upstream";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const header = (o: Partial<GridHeader> = {}): GridHeader => ({ field: "t", nx: 4, ny: 3, lon0: 0, lat0: 90, dLon: 90, dLat: -90, components: 1, scale: 0.1, offset: 0, unit: "°C", source: {} as GridHeader["source"], ...o });
+it("a quick preview keeps true values at the points it keeps", () => {
+  const g = halve({ nx: 4, ny: 3, lon0: 0, lat0: 90, dLon: 90, dLat: -90, comps: [Float32Array.from([0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23])] });
+  expect(g).toMatchObject({ nx: 2, ny: 2, dLon: 180, dLat: -180 });
+  expect([...g.comps[0]]).toEqual([0, 2, 20, 22]);
+});
 const trip = (h: GridHeader, c: number[][]) => { const b = encodeGrid(h, c.map((x) => Float32Array.from(x))); return decodeGrid(new Uint8Array(b).buffer); };
 
 describe("grid transport", () => {

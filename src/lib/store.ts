@@ -11,8 +11,8 @@ export const OVERLAYS = ["borders", "labels", "relief", "buildings", "roads", "r
 export type Overlay = (typeof OVERLAYS)[number];
 export type Lang = "en" | "uz" | "ru";
 
-export interface Selection { lat: number; lon: number; featureId?: string; label?: string }
-export interface SavedPlace { lat: number; lon: number; name: string }
+export interface Selection { lat: number; lon: number; featureId?: string; label?: string; detail?: string }
+export interface SavedPlace { lat: number; lon: number; name: string; /** How close the person was looking. */ zoom?: number }
 
 export interface Prefs {
   units: UnitPrefs;
@@ -73,12 +73,12 @@ export const useStore = <T,>(sel: (s: State) => T): T => useSyncExternalStore(su
 export const setPrefs = (p: Partial<Prefs>) => set((s) => ({ prefs: { ...s.prefs, ...p } }));
 export const toggleOverlay = (o: Overlay, v?: boolean) => set((s) => ({ overlays: { ...s.overlays, [o]: v ?? !s.overlays[o] } }));
 
-export function select(sel: Selection | null, name?: string) {
+export function select(sel: Selection | null, name?: string, zoom?: number) {
   set((s) => {
     if (!sel) return { selection: null, eventId: null };
     const at = { ...sel, lon: wrapLon(sel.lon) };
     if (!name) return { selection: at, eventId: null };
-    const entry = { lat: at.lat, lon: at.lon, name };
+    const entry = { lat: at.lat, lon: at.lon, name, ...(zoom ? { zoom } : {}) };
     return { selection: at, eventId: null, prefs: { ...s.prefs, history: [entry, ...s.prefs.history.filter((h) => h.name !== name)].slice(0, 12) } };
   });
 }

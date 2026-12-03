@@ -8,7 +8,7 @@ import { convert } from "@/lib/units";
 import type { Envelope, EarthEvent } from "@/lib/types";
 import type { Place } from "@/server/place";
 import type { Series as PointSeries } from "@/server/point";
-import { openEvent } from "@/map/controller";
+import { getView, openEvent } from "@/map/controller";
 import { useT } from "@/i18n";
 import { Icon } from "@/ui/Icon";
 import type { Datum } from "@/ui/Chart";
@@ -76,7 +76,7 @@ export function PlaceHeader({ prompt }: { prompt: string }) {
   const name = s.label ?? place.data?.title ?? (place.error ? "Selected point" : "…");
   const saved = favorites.some((f) => Math.abs(f.lat - s.lat) < 1e-4 && Math.abs(f.lon - s.lon) < 1e-4);
   const p = place.data;
-  const sub = p ? [p.title !== name ? p.title : null, typeName(p.kind), p.country && p.country.name !== p.title ? p.country.name : p.country?.continent].filter(Boolean) : [];
+  const sub = s.detail ? [s.detail] : p ? [p.title !== name ? p.title : null, typeName(p.kind), p.country && p.country.name !== p.title ? p.country.name : p.country?.continent].filter(Boolean) : [];
   return (
     <div className="flex items-start justify-between gap-2 pb-4">
       <div className="min-w-0">
@@ -86,7 +86,7 @@ export function PlaceHeader({ prompt }: { prompt: string }) {
       </div>
       <div className="flex shrink-0">
         <button className="icon-btn" aria-pressed={saved} aria-label={saved ? t("unsavePlace") : t("savePlace")} title={saved ? t("unsavePlace") : t("savePlace")}
-          onClick={() => setPrefs({ favorites: saved ? favorites.filter((f) => !(Math.abs(f.lat - s.lat) < 1e-4 && Math.abs(f.lon - s.lon) < 1e-4)) : [...favorites, { lat: s.lat, lon: s.lon, name }] })}><Icon name="star" fill={saved} /></button>
+          onClick={() => setPrefs({ favorites: saved ? favorites.filter((f) => !(Math.abs(f.lat - s.lat) < 1e-4 && Math.abs(f.lon - s.lon) < 1e-4)) : [...favorites, { lat: s.lat, lon: s.lon, name, zoom: getView()?.zoom }] })}><Icon name="star" fill={saved} /></button>
         <button className="icon-btn" aria-label={t("close")} onClick={() => select(null)}><Icon name="close" /></button>
       </div>
     </div>

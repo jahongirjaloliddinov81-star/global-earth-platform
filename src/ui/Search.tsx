@@ -1,21 +1,24 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { DOUBTFUL, findPlaces, mergeHits, type SearchHit } from "@/lib/places";
 import { select, useStore, type SavedPlace } from "@/lib/store";
-import { flyTo, flyToBounds, openEvent } from "@/map/controller";
+import { boundsZoom, flyTo, flyToBounds, getView, openEvent } from "@/map/controller";
 import type { EventsResponse } from "@/server/events";
-import type { SearchHit } from "@/server/place";
 import { useT } from "@/i18n";
 import { Icon } from "./Icon";
 
 const TYPE: Record<string, string> = { coordinates: "Coordinates", mountains: "Mountain range", archipelago: "Island group", point: "Landmark" };
 export const typeName = (t: string) => TYPE[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
 
-export function goTo(h: Pick<SearchHit, "lat" | "lon" | "name" | "type" | "bbox" | "featureId">) {
-  select({ lat: h.lat, lon: h.lon, featureId: h.featureId, label: h.type === "coordinates" ? undefined : h.name }, h.name);
+export function goTo(h: Pick<SearchHit, "lat" | "lon" | "name" | "type" | "bbox" | "featureId" | "zoom"> & { detail?: string }) {
+  const zoom = h.bbox ? boundsZoom(h.bbox) : h.zoom ?? (h.type === "coordinates" ? 14 : h.type === "city" || h.type === "place" ? 11 : 7);
+  // Bundled places have facts of their own in the panel; the rest bring their address.
+  const detail = !h.featureId && h.detail ? `${typeName(h.type)}, ${h.detail}` : undefined;
+  select({ lat: h.lat, lon: h.lon, featureId: h.featureId, label: h.type === "coordinates" ? undefined : h.name, detail }, h.name, zoom);
   if (h.bbox) flyToBounds(h.bbox);
-  else flyTo(h.lat, h.lon, h.type === "city" || h.type === "place" || h.type === "airport" ? 9 : 7);
+  else flyTo(h.lat, h.lon, zoom);
 }
 
 export function Search() {
@@ -27,22 +30,49 @@ export function Search() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
-  const [result, setResult] = useState<{ q: string; hits: SearchHit[]; error: string | null }>({ q: "", hits: [], error: null });
+  const [result, setResult] = useState<{ q: string; hits: SearchHit[]; done: boolean; deep: boolean; error: string | null }>({ q: "", hits: [], done: true, deep: false, error: null });
+  /** Enter was pressed before the answer came: go there when it does. */
+  const eager = useRef<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const query = q.trim();
 
+  /** Asks the second search service. Only ever on a key press or click: its rules forbid using it while typing. */
+  async function deepen(go: boolean) {
+    const v = getView(), w = v && v.zoom >= 4 ? Math.max(0.3, 360 / 2 ** v.zoom) : 0; // wider than the rounding below
+    const box = v && w ? `&box=${[v.lon - w, v.lat - w / 2, v.lon + w, v.lat + w / 2].map((x) => x.toFixed(1)).join(",")}` : "";
+    const before = result.q === query ? result.hits : [];
+    eager.current = go ? query : null;
+    setResult({ q: query, hits: before, done: false, deep: true, error: null });
+    const r = await api<{ data: SearchHit[] }>(`/api/search?deep=1&q=${encodeURIComponent(query)}&lang=${lang}${box}`, 3600_000).then((x) => ({ hits: x.data, error: null }), (e: Error) => ({ hits: [], error: e.message }));
+    const hits = mergeHits(r.hits, before);
+    const mine = eager.current === query;
+    setResult((x) => (x.q === query ? { q: query, hits, done: true, deep: true, error: hits.length ? null : r.error } : x));
+    if (go && mine && hits[0]?.s < DOUBTFUL) void choose(hits[0]);
+  }
+  /** Go to the best answer if it is a good one, otherwise look further first. */
+  function enter(hits: SearchHit[], broken: boolean) {
+    if (hits[0]?.s < (broken ? 0.8 : DOUBTFUL)) void choose(hits[0]);
+    else void deepen(true);
+  }
+  const arrived = useEffectEvent((lists: SearchHit[][], left: number, error: string | null) => {
+    const hits = mergeHits(...lists);
+    setResult({ q: query, hits, done: !left, deep: false, error: hits.length ? null : error });
+    setAt(0);
+    if (!left && eager.current === query) enter(hits, error !== null);
+  });
   useEffect(() => {
     if (query.length < 2) return;
-    let live = true;
+    const stop = new AbortController();
     const timer = setTimeout(() => {
-      api<{ data: SearchHit[] }>(`/api/search?q=${encodeURIComponent(query)}&lang=${lang}`, 300_000).then(
-        (r) => { if (live) { setResult({ q: query, hits: r.data, error: null }); setAt(0); } },
-        (e: Error) => { if (live) setResult({ q: query, hits: [], error: e.message }); },
-      );
-    }, 180);
-    return () => { live = false; clearTimeout(timer); };
+      const lists: SearchHit[][] = [];
+      let left = 2, error: string | null = null;
+      const take = (p: Promise<SearchHit[]>) => p.then((h) => { lists.push(h); }, (e: Error) => { error = e.message; }).then(() => { left--; if (!stop.signal.aborted) arrived(lists, left, error); });
+      void take(api<{ data: SearchHit[] }>(`/api/search?q=${encodeURIComponent(query)}&lang=${lang}`, 300_000).then((r) => r.data));
+      void take(findPlaces(query, lang, getView(), stop.signal));
+    }, 250);
+    return () => { stop.abort(); clearTimeout(timer); };
   }, [query, lang]);
 
   useEffect(() => {
@@ -56,15 +86,17 @@ export function Search() {
     return () => { removeEventListener("keydown", key); removeEventListener("pointerdown", outside); };
   }, []);
 
-  const saved = (p: SavedPlace, type: string): SearchHit => ({ key: `${type}${p.name}${p.lat}`, name: p.name, type, detail: "", lat: p.lat, lon: p.lon });
+  const saved = (p: SavedPlace, type: string): SearchHit => ({ key: `${type}${p.name}${p.lat}`, name: p.name, type, detail: "", s: 0, lat: p.lat, lon: p.lon, zoom: p.zoom });
   const searching = query.length >= 2;
   const groups: { title: string | null; hits: SearchHit[] }[] = searching
-    ? [{ title: null, hits: result.hits }]
+    ? [{ title: null, hits: result.q === query ? result.hits : [] }]
     : [{ title: t("saved"), hits: favorites.map((p) => saved(p, "saved")) }, { title: t("recent"), hits: history.slice(0, 6).map((p) => saved(p, "recent")) }].filter((g) => g.hits.length);
   const flat = groups.flatMap((g) => g.hits);
-  const pending = searching && result.q !== query;
+  const broken = result.hits.every((h) => h.key[0] !== "p"); // nothing came from the search of small places
+  const pending = searching && (result.q !== query || !result.done);
 
   async function choose(h: SearchHit) {
+    eager.current = null;
     setOpen(false);
     setQ("");
     input.current?.blur();
@@ -83,11 +115,13 @@ export function Search() {
         aria-activedescendant={open && flat[at] ? `${id}-${at}` : undefined} aria-label={t("searchPlaceholder")} placeholder={t("searchPlaceholder")}
         autoComplete="off" spellCheck={false} maxLength={80}
         className="field h-10 w-full rounded-lg bg-deep/85 pl-9 pr-3 text-[13.5px] placeholder:text-muted"
-        onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)} onChange={(e) => { eager.current = null; setQ(e.target.value); setOpen(true); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setAt((x) => Math.min(flat.length - 1, x + 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setAt((x) => Math.max(0, x - 1)); }
-          else if (e.key === "Enter" && flat[at] && !pending) { e.preventDefault(); void choose(flat[at]); }
+          else if (e.key === "Enter" && searching && pending && at === 0) { e.preventDefault(); eager.current = query; }
+          else if (e.key === "Enter" && searching && at === 0 && !result.deep) { e.preventDefault(); enter(flat, broken); }
+          else if (e.key === "Enter" && flat[at]) { e.preventDefault(); void choose(flat[at]); }
           else if (e.key === "Escape") { setOpen(false); input.current?.blur(); }
         }}
       />
@@ -112,6 +146,8 @@ export function Search() {
               </li>
             ))}
           </ul>
+          {searching && !result.deep && !pending && <button className="w-full rounded-md px-2.5 py-2 text-left text-[13px] text-accent hover:bg-raised" onClick={() => void deepen(false)}>{t("searchMore")}</button>}
+          {searching && flat.some((h) => /^[pn]/.test(h.key)) && <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-muted">© OpenStreetMap contributors</p>}
           <p aria-live="polite" className="text-[13px] text-muted">
             {pending ? <span className="block p-2.5">{t("loading")}</span> : searching && !flat.length ? <span className="block p-2.5">{result.error ?? t("noResults")}</span> : null}
           </p>

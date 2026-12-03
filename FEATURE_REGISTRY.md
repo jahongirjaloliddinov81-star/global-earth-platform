@@ -18,7 +18,7 @@ Status on 3 December 2026. **Full**: works with real data. **Partial**: works wi
 | Oceans, seas, rivers, lakes, mountains, deserts, islands | Full | 3,907 named features. Forests are not a searchable type |
 | Towns and cities | Full | GeoNames search and OpenStreetMap labels |
 | Click any point | Full | Country or water, elevation, time zone, local data |
-| Search with keyboard | Full | Places, coordinates, volcanoes, current events |
+| Search with keyboard | Full | Countries to districts, streets, schools, shops and other mapped places, coordinates, volcanoes, current events. Finds what OpenStreetMap has; free search servers may be busy |
 | Current weather and 16-day forecast | Full | Model values, not stations |
 | Model comparison, ensemble, second provider | Full | ECMWF, GFS, ICON, GEM; 31 members; MET Norway |
 | Past weather | Full | ERA5 from 1940 |

@@ -8,6 +8,7 @@ const ENDPOINT = {
   sst: "coastwatch.noaa.gov/erddap, noaacrwsstDaily (DAP2)", sstanom: "coastwatch.pfeg.noaa.gov/erddap, ncdcOisst21NrtAgg (DAP2)", forecast: "api.open-meteo.com/v1/forecast (JSON)", ensemble: "ensemble-api.open-meteo.com/v1/ensemble (JSON)",
   models: "api.open-meteo.com/v1/forecast with four named models (JSON)", metno: "api.met.no/weatherapi/locationforecast/2.0/compact (JSON)", airquality: "air-quality-api.open-meteo.com/v1/air-quality (JSON)", marine: "marine-api.open-meteo.com/v1/marine (JSON)",
   archive: "archive-api.open-meteo.com/v1/archive (JSON)", projection: "climate-api.open-meteo.com/v1/climate (JSON)", flood: "flood-api.open-meteo.com/v1/flood (JSON)", elevation: "api.open-meteo.com/v1/elevation (JSON)", geocode: "geocoding-api.open-meteo.com/v1/search (JSON)",
+  osmsearch: "nominatim.openstreetmap.org/search (JSON), only when someone presses Enter. NOMINATIM_OFF=1 switches it off",
   geography: "GeoJSON, bundled by npm run geo", plates: "GeoJSON, bundled by npm run geo", earthquakes: "earthquake.usgs.gov summary feeds and fdsnws/event/1/query (GeoJSON)", gdacs: "gdacs.org/gdacsapi EVENTS4APP (GeoJSON)", eonet: "eonet.gsfc.nasa.gov/api/v3/events (JSON)",
   nhc: "nhc.noaa.gov/CurrentStorms.json", firms: "firms.modaps.eosdis.nasa.gov NOAA-20 24 h global file (CSV)", volcanoes: "webservices.volcano.si.edu WFS (GeoJSON)", volcanoalerts: "volcanoes.usgs.gov/hans-public/api (JSON)", aurora: "services.swpc.noaa.gov/json/ovation_aurora_latest.json",
   space: "services.swpc.noaa.gov rtsw, goes and Kp products (JSON)", donki: "api.nasa.gov/DONKI/CME (JSON)", solarcycle: "services.swpc.noaa.gov/json/solar-cycle (JSON)", co2: "gml.noaa.gov co2_daily_mlo.txt", ch4: "gml.noaa.gov ch4_mm_gl.txt", gistemp: "data.giss.nasa.gov tabledata_v4 (CSV)",
@@ -54,6 +55,7 @@ The browser loads these straight from their hosts.
 | --- | --- | --- | --- | --- |
 | Close-up photographs | Esri World Imagery, ibasemaps-api.arcgis.com | 15 m worldwide, 0.15 to 1 m in most inhabited places, level 19 at most | NEXT_PUBLIC_ARCGIS_API_KEY. 2 million tiles a month free, then 0.15 USD per 1,000 if pay-as-you-go is on. It is off | ArcGIS Location Platform terms. "Powered by Esri" and the data credit must stay visible. No bulk download |
 | Age and resolution of a photograph | Esri public World Imagery, services.arcgisonline.com | One lookup when the view comes to rest | None | Same service description |
+| Search while typing | Photon by komoot, photon.komoot.io, asked by the browser | OpenStreetMap names, worldwide | None. Fair use, no promise of availability | ODbL, credit required |
 | Regional imagery | Sentinel-2 cloudless 2016, EOX | 10 m | None | CC BY 4.0 |
 | Global imagery | Blue Marble, NASA GIBS | 500 m | None | Public domain |
 | Raised terrain | Mapterhorn, tiles.mapterhorn.com | 30 m worldwide, used to zoom 12 | None | Copernicus GLO-30 and national open data; commercial use allowed |

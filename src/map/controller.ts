@@ -1,4 +1,4 @@
-import { AttributionControl, Map as MlMap, setMaxParallelImageRequests, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
+import { addProtocol, AttributionControl, Map as MlMap, setMaxParallelImageRequests, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
 import type { FeatureCollection, Geometry } from "geojson";
 import { api } from "@/lib/api";
 import { FIELD } from "@/lib/fields";
@@ -10,7 +10,7 @@ import type { EventsResponse, Fire, Volcano } from "@/server/events";
 import { isolines, pressureCentres } from "./contours";
 import { AirLayer } from "./air-layer";
 import { FieldLayer } from "./field-layer";
-import { PHOTO_TILES, PHOTO_ZOOM, photoTrouble } from "./imagery";
+import { PHOTO_TILES, photoTrouble } from "./imagery";
 import { NightLayer } from "./night-layer";
 import { ParticleLayer } from "./particle-layer";
 import { backdrop, buildStyle, EVENT_COLORS, satelliteTiles, visibility } from "./style";
@@ -51,11 +51,13 @@ export function flyTo(lat: number, lon: number, zoom?: number) {
   if (reducedMotion()) map?.jumpTo(target);
   else map?.flyTo({ ...target, speed: 0.9, curve: 1.3, maxDuration: 4500 });
 }
-export function flyToBounds(b: [number, number, number, number]) {
+type Box = [w: number, s: number, e: number, n: number];
+const spanOf = ([w, s, e, n]: Box) => Math.max((e - w) * Math.cos((((s + n) / 2) * Math.PI) / 180), (n - s) * 1.4);
+/** Zoom that shows a box with some room around it, from a continent down to one building. */
+export const boundsZoom = (b: Box) => Math.min(17, Math.max(2, Math.log2(360 / Math.max(1e-4, spanOf(b))) + 0.4));
+export function flyToBounds(b: Box) {
   const [w, s, e, n] = b;
-  const span = Math.max(e - w, (n - s) * 1.6);
-  if (span > 150) return flyTo((s + n) / 2, (w + e) / 2, fitZoom());
-  flyTo((s + n) / 2, (w + e) / 2, Math.min(11, Math.max(2, Math.log2(360 / Math.max(0.02, span)) + 0.7)));
+  flyTo((s + n) / 2, (w + e) / 2, e - w > 150 ? fitZoom() : boundsZoom(b));
 }
 export const zoomBy = (d: number) => map?.easeTo({ zoom: map.getZoom() + d, duration: reducedMotion() ? 0 : 300 });
 export const toggleTilt = () => map?.easeTo({ pitch: map.getPitch() > 10 ? 0 : 60, duration: reducedMotion() ? 0 : 900 });
@@ -72,14 +74,36 @@ function fitZoom() {
   return Math.max(0, Math.log2((d * 0.46 * 2 * Math.PI * Math.cos(lat)) / 512));
 }
 
+/**
+ * Tile downloads that survive a bad line: a dropped or stalled one is asked for again, waiting longer each time, so it does
+ * not leave a hole in the map. "Not found" is an answer and is passed on at once.
+ */
+async function loadTile({ url }: { url: string }, { signal }: AbortController) {
+  for (let i = 0; ; i++) {
+    let status = 0;
+    try {
+      const r = await fetch(url.replace(/^tile:/, "https:"), { signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+      if (r.ok) return { data: await r.arrayBuffer(), cacheControl: r.headers.get("cache-control"), expires: r.headers.get("expires") };
+      status = r.status;
+    } catch (e) {
+      if (signal.aborted || i === 4) throw e;
+    }
+    if ((status && status < 500 && status !== 429) || i === 4) throw Object.assign(new Error(`Tile answered ${status}`), { status });
+    await new Promise((f) => setTimeout(f, 600 * 2 ** i));
+    signal.throwIfAborted();
+  }
+}
+
 export async function createMap(container: HTMLElement, view: View | null): Promise<() => void> {
   if (!document.createElement("canvas").getContext("webgl2")) {
     mapReady.set("unsupported");
     return () => {};
   }
-  setWorkerUrl(new URL("/vendor/maplibre/maplibre-gl-worker.mjs", location.href).href);
+  setWorkerUrl(new URL(`/vendor/maplibre/maplibre-gl-worker.mjs?v=${process.env.MAPLIBRE_VERSION}`, location.href).href);
   setMaxParallelImageRequests(48); // the default 16 lets one slow image server hold up elevation and photographs
+  addProtocol("tile", loadTile);
   const m = new MlMap({
+    transformRequest: (url, type) => ({ url: type === "Tile" ? url.replace(/^https:/, "tile:") : url }),
     container, style: buildStyle(), attributionControl: false, maxPitch: MAX_PITCH, maxZoom: MAX_ZOOM, minZoom: 0,
     center: view ? [view.lon, view.lat] : [62, 24], zoom: view?.zoom ?? 1.6, pitch: view?.pitch ?? 0, bearing: view?.bearing ?? 0,
     canvasContextAttributes: { antialias: true }, pixelRatio: Math.min(2, devicePixelRatio || 1),
@@ -95,18 +119,15 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   let checking = false;
   m.on("error", (e) => {
     const src = (e as unknown as { sourceId?: string }).sourceId;
-    // 404 means "no photograph here" or "open sea, no elevation": the layer underneath is the right answer.
-    if ((/^photo|^ground$/.test(src ?? "")) && (e.error as { status?: number } | undefined)?.status === 404) return;
-    if (src?.startsWith("photo")) { // never log it: the address holds the key
+    if (src === "photo") { // never log it: the address holds the key
       if (checking || photoDown.get()) return;
       checking = true;
-      photoTrouble().then((why) => { if (why) { photoDown.set(why); for (const id of ["base-photo", "base-photo-south"]) if (map === m && m.getLayer(id)) m.removeLayer(id); } }, () => { /* offline: MapLibre asks again as the view moves */ })
+      photoTrouble().then((why) => { if (why) { photoDown.set(why); if (map === m) { if (m.getLayer("base-photo")) m.removeLayer("base-photo"); show(getState()); } } }, () => { /* offline: MapLibre asks again as the view moves */ })
         .finally(() => setTimeout(() => { checking = false; }, 10_000));
       return;
     }
     // Missing daily tiles outside the swath are normal; a whole source failing is worth telling people.
-    const covered = src === "sentinel" && !photoDown.get() && m.getZoom() > PHOTO_ZOOM + 1.5;
-    if (src && !covered && !/gibs|satellite/.test(src)) tileTrouble.set(src);
+    if (src && !/gibs|satellite/.test(src)) tileTrouble.set(src);
     console.warn("[map]", src ?? "", e.error?.message);
   });
 
@@ -134,13 +155,13 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   });
   m.on("mouseout", () => cursor.set(null));
   m.on("click", (e) => {
-    const f = hits(e)[0];
+    const f = hits(e)[0] ?? m.queryRenderedFeatures(e.point, { layers: ["label-poi"] })[0]; // a shop or school named on the map
     const id = f?.properties?.id as string | undefined;
     const ev = id ? known.get(id) : undefined;
     if (ev) return openEvent(ev, false);
     if (f) {
       const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates;
-      return select({ lat, lon, label: f.properties.name });
+      return select({ lat, lon, label: f.properties["name:latin"] ?? f.properties.name });
     }
     // Clicks beside the globe land on the horizon; ignore them.
     const back = m.project(e.lngLat);
@@ -156,25 +177,35 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   const loaded = new Set<string>();
   const lazy = (on: boolean, ids: string[]) => { if (on) for (const id of ids) if (!loaded.has(id)) { loaded.add(id); data(id, `/geo/${id}.json`); } };
 
+  function outlines(s: State) {
+    const z = m.getZoom();
+    lazy(z < 5.2 || s.basemap === "political" || s.basemap === "scientific", ["countries"]);
+    lazy(z < 7.2, ["country-labels"]);
+    lazy(z > 2.8 && z < 5.2, ["admin1"]);
+    lazy(s.overlays.labels, ["feature-labels"]);
+  }
+
   let shown: Record<string, boolean> = {};
   function show(s: State) {
     const v = visibility(s, m.getPitch() > 10);
+    v["base-sentinel"] &&= photoDown.get() !== null;
     for (const id in v) if (shown[id] !== v[id] && m.getLayer(id)) m.setLayoutProperty(id, "visibility", v[id] ? "visible" : "none");
     shown = v;
     return v;
   }
   // Weather and night shading are painted on a smooth sphere and fade out on the way down. The ground rises as they leave.
+  // From straight above height cannot be seen, so its large files wait for the first tilt.
   let raised = false;
   function raise(s: State) {
     const z = m.getZoom();
     // Near the poles MapLibre tears raised ground apart while it turns the globe into a flat map (zoom 11 to 12).
     const torn = s.projection === "globe" && Math.abs(m.getCenter().lat) > 65 && z > 10.9 && z < 12.05;
-    const on = s.overlays.relief && !torn && z >= (s.field ? 10 : 8.7) - (raised ? 0.3 : 0);
+    const on = s.overlays.relief && !torn && m.getPitch() > (raised ? 0.5 : 2) && z >= (s.field ? 10 : 8.7) - (raised ? 0.3 : 0);
     m.getContainer().classList.toggle("near", m.getZoom() > 11); // the ground ends a pixel short of the sky: see globals.css
     if (on !== raised) { raised = on; m.setTerrain(on ? { source: "ground", exaggeration: 1 } : null); }
   }
   m.on("movestart", () => { if (tileTrouble.get()) tileTrouble.set(null); });
-  m.on("move", () => raise(getState()));
+  m.on("move", () => { raise(getState()); outlines(getState()); });
   m.on("pitch", () => show(getState()));
   m.on("moveend", () => resting.set(getView()));
   let aborter: AbortController | null = null;
@@ -201,10 +232,24 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
       const prev = fieldStatus.get();
       fieldStatus.set({ id: def.id, loading: true, error: null, header: prev.id === def.id ? prev.header : null });
       aborter = new AbortController();
-      try {
-        const r = await fetch(`/api/field/${def.id}${t == null ? "" : `?time=${new Date(t).toISOString()}`}`, { signal: aborter.signal });
+      const { signal } = aborter;
+      const get = async (detail: string) => {
+        const q = new URLSearchParams({ ...(t == null ? {} : { time: new Date(t).toISOString() }), ...(detail ? { detail } : {}) }).toString();
+        const r = await fetch(`/api/field/${def.id}${q && "?" + q}`, { signal });
         if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `The server answered ${r.status}.`);
-        g = decodeGrid(await new Response(r.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+        return decodeGrid(await new Response(r.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+      };
+      try {
+        // A quarter of the size first, so something true is on screen while the full grid is on its way.
+        if (def.dataset !== "aurora" && !refresh && prev.id !== def.id) {
+          const rough = await get("low");
+          if (mine !== seq) return;
+          grid = rough;
+          field.set(rough, def.palette);
+          applyParticles(getState(), rough);
+          fieldStatus.set({ id: def.id, loading: true, error: null, header: rough.header });
+        }
+        g = await get("");
         grids.set(key, { grid: g, at: Date.now() });
         while (grids.size > 14) grids.delete(grids.keys().next().value!);
       } catch (e) {
@@ -280,6 +325,7 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
     const v = show(s);
     if (p?.basemap !== s.basemap) m.setPaintProperty("space", "background-color", backdrop(s.basemap));
     raise(s);
+    outlines(s);
     lazy(v.rivers, ["rivers"]);
     lazy(v.lakes, ["lakes"]);
     lazy(v.glaciers, ["glaciers"]);

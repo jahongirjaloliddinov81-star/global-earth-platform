@@ -199,14 +199,21 @@ async function loadAurora() {
 /** Round to the model's 3-hour step. */
 export const snap3h = (t: number) => Math.round(t / (3 * HOUR)) * 3 * HOUR;
 
-export async function loadField(field: FieldDef, time: number): Promise<{ body: Buffer; source: Provenance }> {
+/** Every second row and column: a quarter of the data, with real values at the points it keeps. */
+export function halve(g: Grid): Grid {
+  const nx = g.nx >> 1, ny = (g.ny + 1) >> 1;
+  return { ...g, nx, ny, dLon: g.dLon * 2, dLat: g.dLat * 2, comps: g.comps.map((c) => Float32Array.from({ length: nx * ny }, (_, i) => c[Math.floor(i / nx) * 2 * g.nx + (i % nx) * 2])) };
+}
+
+export async function loadField(field: FieldDef, time: number, low = false): Promise<{ body: Buffer; source: Provenance }> {
   const start = FIELD_START[field.dataset];
   if (start && time < Date.parse(start)) throw new HttpError(404, `${DATASETS[field.dataset].name} starts on ${start}.`);
   if (time > Date.now() + FORECAST_HOURS * HOUR) throw new HttpError(404, "That is beyond the 10-day forecast range.");
-  const { grid, source } =
+  const { grid: full, source } =
     field.dataset === "aurora" ? await loadAurora()
       : field.dataset in ERDDAP ? await loadErddap(field, time)
         : await loadGfs(field, snap3h(time));
+  const grid = low && full.nx % 2 === 0 ? halve(full) : full;
   const header: GridHeader = {
     field: field.id, nx: grid.nx, ny: grid.ny, lon0: grid.lon0, lat0: grid.lat0, dLon: grid.dLon, dLat: grid.dLat,
     components: grid.comps.length as 1 | 2, scale: field.scale, offset: field.offset ?? 0, unit: field.unit, source,
