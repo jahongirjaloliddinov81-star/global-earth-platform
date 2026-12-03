@@ -21,8 +21,13 @@ const checks = [
 let bad = 0;
 for (const [p, want = 200] of checks) {
   const t = Date.now();
-  const r = await fetch(base + p);
-  const buf = Buffer.from(await r.arrayBuffer());
+  // A dropped local connection says nothing about the server, so try again before reporting it.
+  let r, buf;
+  for (let i = 0; !buf; i++) {
+    try { r = await fetch(base + p); buf = Buffer.from(await r.arrayBuffer()); }
+    catch (e) { if (i === 5) { console.log(`FAIL no connection: ${p}`); break; } await new Promise((f) => setTimeout(f, 3000 * (i + 1))); }
+  }
+  if (!buf) { bad++; continue; }
   const ok = r.status === want;
   if (!ok) bad++;
   let note = "";
