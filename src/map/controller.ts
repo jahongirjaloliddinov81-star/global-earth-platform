@@ -1,0 +1,335 @@
+import { Map as MlMap, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
+import type { FeatureCollection, Geometry } from "geojson";
+import { api } from "@/lib/api";
+import { FIELD } from "@/lib/fields";
+import { GIBS_BY_ID, gibsDate, gibsTiles } from "@/lib/gibs";
+import { decodeGrid, sampleGrid, type DecodedGrid } from "@/lib/grid";
+import { getState, select, set, subscribe, type State, type View } from "@/lib/store";
+import type { EarthEvent, Envelope, GridHeader } from "@/lib/types";
+import type { EventsResponse, Fire, Volcano } from "@/server/events";
+import { isolines, pressureCentres } from "./contours";
+import { AirLayer } from "./air-layer";
+import { FieldLayer } from "./field-layer";
+import { NightLayer } from "./night-layer";
+import { ParticleLayer } from "./particle-layer";
+import { buildStyle, EVENT_COLORS, satelliteTiles, visibility } from "./style";
+
+// ─── Small observable for things that change too often or are too big for the app store ───
+
+export interface FieldStatus { id: string | null; loading: boolean; error: string | null; header: GridHeader | null }
+export interface Cursor { lat: number; lon: number; value: number[] | null }
+function signal<T>(initial: T) {
+  let v = initial;
+  const subs = new Set<() => void>();
+  return { get: () => v, set: (n: T) => { v = n; subs.forEach((f) => f()); }, subscribe: (f: () => void) => { subs.add(f); return () => void subs.delete(f); } };
+}
+export const fieldStatus = signal<FieldStatus>({ id: null, loading: false, error: null, header: null });
+export const cursor = signal<Cursor | null>(null);
+export const mapReady = signal<"loading" | "ready" | "unsupported">("loading");
+export const selectedEvent = signal<EarthEvent | null>(null);
+export const tileTrouble = signal<string | null>(null);
+
+// ─── Map singleton ────────────────────────────────────────────────────────
+
+let map: MlMap | null = null;
+let grid: DecodedGrid | null = null;
+export const getView = (): View | null => {
+  if (!map) return null;
+  const c = map.getCenter();
+  return { lat: c.lat, lon: c.lng, zoom: map.getZoom() };
+};
+
+const reducedMotion = () => getState().prefs.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function flyTo(lat: number, lon: number, zoom?: number) {
+  const target = { center: [lon, lat] as [number, number], zoom: zoom ?? Math.max(map?.getZoom() ?? 0, 4) };
+  if (reducedMotion()) map?.jumpTo(target);
+  else map?.flyTo({ ...target, speed: 0.9, curve: 1.3, maxDuration: 4500 });
+}
+export function flyToBounds(b: [number, number, number, number]) {
+  const [w, s, e, n] = b;
+  const span = Math.max(e - w, (n - s) * 1.6);
+  if (span > 150) return flyTo((s + n) / 2, (w + e) / 2, fitZoom());
+  flyTo((s + n) / 2, (w + e) / 2, Math.min(11, Math.max(2, Math.log2(360 / Math.max(0.02, span)) + 0.7)));
+}
+export const zoomBy = (d: number) => map?.easeTo({ zoom: map.getZoom() + d, duration: reducedMotion() ? 0 : 300 });
+export const resetView = () => map?.easeTo({ zoom: fitZoom(), bearing: 0, pitch: 0, duration: reducedMotion() ? 0 : 900 });
+export const setPadding = (p: { left: number; right: number; top: number; bottom: number }) => { if (map) map.easeTo({ padding: p, duration: reducedMotion() ? 0 : 350 }); };
+
+/** Zoom at which the whole globe fits the free area. */
+function fitZoom() {
+  if (!map) return 1.5;
+  const el = map.getContainer();
+  const p = map.getPadding();
+  const d = Math.min(el.clientWidth - (p.left ?? 0) - (p.right ?? 0), el.clientHeight - (p.top ?? 0) - (p.bottom ?? 0));
+  const lat = (map.getCenter().lat * Math.PI) / 180;
+  return Math.max(0, Math.log2((d * 0.46 * 2 * Math.PI * Math.cos(lat)) / 512));
+}
+
+export async function createMap(container: HTMLElement, view: View | null): Promise<() => void> {
+  if (!document.createElement("canvas").getContext("webgl2")) {
+    mapReady.set("unsupported");
+    return () => {};
+  }
+  setWorkerUrl(new URL("/vendor/maplibre/maplibre-gl-worker.mjs", location.href).href);
+  const m = new MlMap({
+    container, style: buildStyle(), attributionControl: { compact: true }, maxPitch: 70, maxZoom: 16, minZoom: 0,
+    center: view ? [view.lon, view.lat] : [62, 24], zoom: view?.zoom ?? 1.6,
+    canvasContextAttributes: { antialias: true }, pixelRatio: Math.min(2, devicePixelRatio || 1),
+  });
+  map = m;
+  const field = new FieldLayer("field");
+  const night = new NightLayer("night-side");
+  const particles = new ParticleLayer("particles");
+  const air = new AirLayer("air");
+  const stop: (() => void)[] = [];
+
+  m.on("error", (e) => {
+    const src = (e as unknown as { sourceId?: string }).sourceId;
+    // Missing daily tiles outside the swath are normal; a whole source failing is worth telling people.
+    if (src && !/gibs|satellite/.test(src)) tileTrouble.set(src);
+    console.warn("[map]", src ?? "", e.error?.message);
+  });
+
+  await new Promise<void>((r) => m.once("style.load", () => r()));
+  if (map !== m) { m.remove(); return () => {}; } // a newer mount took over while this one was loading
+  if (!view) m.jumpTo({ zoom: fitZoom() });
+  addIcons(m);
+  m.addLayer(field, "anchor-field");
+  m.addLayer(night, "anchor-field");
+  m.addLayer(particles, "anchor-particles");
+  m.addLayer(air, "anchor-particles");
+
+  // ── Pointer ──
+  const HIT = ["events", "quakes", "volcanoes", "fires"];
+  const hits = (e: MapMouseEvent) => m.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: HIT.filter((l) => m.getLayer(l)) });
+  let raf = 0;
+  m.on("mousemove", (e) => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      cursor.set({ lat: e.lngLat.lat, lon: e.lngLat.lng, value: grid ? sampleGrid(grid, e.lngLat.lat, e.lngLat.lng) : null });
+      m.getCanvas().style.cursor = hits(e).length ? "pointer" : "crosshair";
+    });
+  });
+  m.on("mouseout", () => cursor.set(null));
+  m.on("click", (e) => {
+    const f = hits(e)[0];
+    const id = f?.properties?.id as string | undefined;
+    const ev = id ? known.get(id) : undefined;
+    if (ev) return openEvent(ev, false);
+    if (f) {
+      const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates;
+      return select({ lat, lon, label: f.properties.name });
+    }
+    // Clicks beside the globe land on the horizon; ignore them.
+    const back = m.project(e.lngLat);
+    if (Math.hypot(back.x - e.point.x, back.y - e.point.y) > 4) return;
+    select({ lat: Math.max(-90, Math.min(90, e.lngLat.lat)), lon: e.lngLat.lng });
+  });
+
+  // ── State → map ──
+  const data = (id: string, d: FeatureCollection | Geometry | string) => (m.getSource(id) as GeoJSONSource | undefined)?.setData(d as string);
+  const fc = (features: GeoJSON.Feature[]): FeatureCollection => ({ type: "FeatureCollection", features });
+  const point = (lon: number, lat: number, properties: object): GeoJSON.Feature => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [lon, lat] } });
+
+  const loaded = new Set<string>();
+  const lazy = (on: boolean, ids: string[]) => { if (on) for (const id of ids) if (!loaded.has(id)) { loaded.add(id); data(id, `/geo/${id}.json`); } };
+
+  let shown: Record<string, boolean> = {};
+  let aborter: AbortController | null = null;
+  let seq = 0;
+  const grids = new Map<string, { grid: DecodedGrid; at: number }>();
+
+  async function loadField(s: State, refresh = false) {
+    const def = s.field ? FIELD[s.field] : undefined;
+    const mine = ++seq;
+    aborter?.abort();
+    if (!def) {
+      grid = null;
+      field.set(null, null);
+      particles.set(null);
+      fieldStatus.set({ id: null, loading: false, error: null, header: null });
+      return;
+    }
+    const t = s.time == null || def.dataset === "aurora" ? null : Math.round(s.time / 10800_000) * 10800_000;
+    const key = `${def.id}|${t}`;
+    const hit = grids.get(key);
+    const maxAge = t != null ? Infinity : def.dataset === "aurora" ? 240_000 : 840_000;
+    let g = hit && !refresh && Date.now() - hit.at < maxAge ? hit.grid : null;
+    if (!g) {
+      const prev = fieldStatus.get();
+      fieldStatus.set({ id: def.id, loading: true, error: null, header: prev.id === def.id ? prev.header : null });
+      aborter = new AbortController();
+      try {
+        const r = await fetch(`/api/field/${def.id}${t == null ? "" : `?time=${new Date(t).toISOString()}`}`, { signal: aborter.signal });
+        if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `The server answered ${r.status}.`);
+        g = decodeGrid(await new Response(r.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+        grids.set(key, { grid: g, at: Date.now() });
+        while (grids.size > 14) grids.delete(grids.keys().next().value!);
+      } catch (e) {
+        if (mine !== seq || (e as Error).name === "AbortError") return;
+        // Never leave an earlier time or variable on screen under the new label.
+        grid = null;
+        field.set(null, null);
+        particles.set(null);
+        data("isobars", fc([])); data("centres", fc([]));
+        fieldStatus.set({ id: def.id, loading: false, error: (e as Error).message, header: null });
+        return;
+      }
+    }
+    if (mine !== seq) return;
+    grid = g;
+    field.set(g, def.palette);
+    applyParticles(getState(), g);
+    if (def.contour) { data("isobars", isolines(g, def.contour)); data("centres", pressureCentres(g)); }
+    fieldStatus.set({ id: def.id, loading: false, error: null, header: g.header });
+  }
+
+  function applyParticles(s: State, g: DecodedGrid | null) {
+    const def = s.field ? FIELD[s.field] : undefined;
+    const p = s.prefs.particles;
+    particles.count = Math.round(4500 * p.density * (innerWidth < 700 ? 0.5 : 1));
+    particles.speed = p.speed * (def?.flow === "current" ? 0.6 : 1);
+    particles.trail = p.trail;
+    particles.set(p.on && def?.flow ? g : null, def?.flow === "current" ? 0.8 : /^wind[25]/.test(def?.id ?? "") ? 50 : 18, reducedMotion());
+  }
+
+  // ── Event feeds: polled only while their overlay is on ──
+  const FEEDS: Record<string, { every: number; run: (s: State) => Promise<void> }> = {
+    quakes: { every: 60_000, run: async (s) => {
+      const r = await api<Envelope<EarthEvent[]>>(`/api/earthquakes?min=${s.quakes.min}&span=${s.quakes.span}`);
+      remember(r.data);
+      data("quakes", fc(r.data.map((e) => point(e.lon, e.lat, { id: e.id, name: e.title, mag: e.magnitude ?? 0, depth: e.depthKm ?? 0 }))));
+    } },
+    events: { every: 300_000, run: async () => {
+      const r = await api<EventsResponse>("/api/events");
+      remember(r.data);
+      data("events", fc(r.data.map((e) => point(e.lon, e.lat, { id: e.id, name: e.title, color: EVENT_COLORS[e.kind], alert: e.alert ?? "" }))));
+    } },
+    volcanoes: { every: 900_000, run: async () => {
+      const r = await api<{ data: Volcano[] }>("/api/volcanoes", 900_000);
+      data("volcanoes", fc(r.data.map((v) => point(v.lon, v.lat, { name: v.name, alert: v.alertLevel !== null }))));
+    } },
+    fires: { every: 1800_000, run: async () => {
+      const r = await api<Envelope<{ fires: Fire[] }>>("/api/fires", 900_000);
+      data("fires", fc(r.data.fires.map(([lat, lon, frp]) => point(lon, lat, { name: "Fire detection", frp }))));
+    } },
+  };
+  const timers = new Map<string, ReturnType<typeof setInterval>>();
+  function feed(id: string, on: boolean, s: State, force = false) {
+    const f = FEEDS[id];
+    const quiet = () => f.run(getState()).catch(() => { /* the panel reports provider errors */ });
+    if (on && (!timers.has(id) || force)) {
+      clearInterval(timers.get(id));
+      quiet();
+      timers.set(id, setInterval(() => { if (!document.hidden) quiet(); }, f.every));
+    } else if (!on && timers.has(id)) {
+      clearInterval(timers.get(id));
+      timers.delete(id);
+    }
+    void s;
+  }
+
+  let prev: State | null = null;
+  function sync() {
+    const s = getState();
+    const p = prev;
+    prev = s;
+    if (!p || p.projection !== s.projection) m.setProjection({ type: s.projection });
+    const v = visibility(s);
+    for (const id in v) if (shown[id] !== v[id] && m.getLayer(id)) m.setLayoutProperty(id, "visibility", v[id] ? "visible" : "none");
+    shown = v;
+    lazy(v.rivers, ["rivers"]);
+    lazy(v.lakes, ["lakes"]);
+    lazy(v.glaciers, ["glaciers"]);
+    lazy(v.plates, ["plates"]);
+
+    if (s.basemap === "satellite" && (!p || p.basemap !== s.basemap || p.time !== s.time)) setTiles("satellite", satelliteTiles(s.time));
+    const g = s.gibs ? GIBS_BY_ID[s.gibs] : undefined;
+    if (g && (!p || p.gibs !== s.gibs || p.time !== s.time)) {
+      setTiles("gibs", gibsTiles(g.id, gibsDate(g, s.time == null ? null : new Date(s.time).toISOString().slice(0, 10), Date.now()), g.level, g.ext), g.level);
+    }
+    if (!p || p.gibsOpacity !== s.gibsOpacity) m.setPaintProperty("gibs", "raster-opacity", s.gibsOpacity);
+
+    // Night shading would hide the data in scientific layers, so it only dims them.
+    night.visible = s.overlays.daynight && s.basemap !== "night";
+    night.dark = s.field && s.field !== "aurora" ? 0.35 : 0.84;
+    night.time = air.time = s.time ?? Date.now();
+    air.sunlit = night.visible;
+    field.opacity = s.fieldOpacity;
+    if (!p || p.field !== s.field || p.time !== s.time) loadField(s);
+    else if (p.prefs.particles !== s.prefs.particles || p.prefs.motion !== s.prefs.motion) applyParticles(s, grid);
+
+    for (const id of Object.keys(FEEDS)) feed(id, v[id], s, id === "quakes" && p !== null && p.quakes !== s.quakes);
+
+    if (!p || p.selection !== s.selection) {
+      data("pin", s.selection ? fc([point(s.selection.lon, s.selection.lat, {})]) : fc([]));
+      data("shape", fc([]));
+      const id = s.selection?.featureId;
+      if (id) api<{ geometry: Geometry }>(`/api/feature/${id}`, 3600_000).then((r) => {
+        if (getState().selection?.featureId === id && r.geometry.type !== "Point") data("shape", r.geometry);
+      }, () => {});
+    }
+    if (!p || p.eventId !== s.eventId) {
+      const ev = s.eventId ? known.get(s.eventId) ?? null : null;
+      selectedEvent.set(ev);
+      data("track", ev?.track ? { type: "LineString", coordinates: ev.track.map((t) => [t[0], t[1]]) } : fc([]));
+    }
+    m.triggerRepaint();
+  }
+  function setTiles(id: string, url: string, maxzoom?: number) {
+    const src = m.getSource(id) as RasterTileSource | undefined;
+    if (!src) return;
+    if (maxzoom) src.maxzoom = maxzoom;
+    src.setTiles([url]);
+  }
+
+  stop.push(subscribe(sync));
+  sync();
+  // Keep "now" honest: move the terminator and pick up new model runs.
+  const clock = setInterval(() => {
+    const s = getState();
+    if (document.hidden || s.time != null) return;
+    night.time = air.time = Date.now();
+    m.triggerRepaint();
+  }, 60_000);
+  const fresh = setInterval(() => { const s = getState(); if (!document.hidden && s.time == null && s.field) loadField(s); }, 300_000);
+  stop.push(() => { clearInterval(clock); clearInterval(fresh); timers.forEach(clearInterval); cancelAnimationFrame(raf); aborter?.abort(); seq++; });
+  mapReady.set("ready");
+  if (process.env.NODE_ENV !== "production") (window as unknown as { __map: MlMap }).__map = m;
+
+  return () => {
+    stop.forEach((f) => f());
+    if (map === m) map = null;
+    grid = null;
+    m.remove();
+    mapReady.set("loading");
+  };
+}
+
+// ─── Events the map has seen, so a click or a list row can open the full record ───
+
+const known = new Map<string, EarthEvent>();
+export const remember = (e: EarthEvent[]) => {
+  if (known.size > 8000) known.clear();
+  e.forEach((x) => known.set(x.id, x));
+};
+export function openEvent(e: EarthEvent, fly = true) {
+  remember([e]);
+  set({ selection: { lat: e.lat, lon: e.lon, label: e.title }, eventId: e.id });
+  if (fly) flyTo(e.lat, e.lon, 5);
+}
+
+/** Triangles for volcanoes, drawn once at 2x. */
+function addIcons(m: MlMap) {
+  for (const [name, fill] of [["volcano", "#c98a72"], ["volcano-alert", "#ff5d45"]]) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 28;
+    const x = c.getContext("2d")!;
+    x.beginPath();
+    x.moveTo(14, 4); x.lineTo(25, 24); x.lineTo(3, 24); x.closePath();
+    x.fillStyle = fill; x.fill();
+    x.lineWidth = 2.5; x.strokeStyle = "#050914"; x.stroke();
+    m.addImage(name, x.getImageData(0, 0, 28, 28), { pixelRatio: 2 });
+  }
+}

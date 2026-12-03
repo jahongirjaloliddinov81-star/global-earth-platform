@@ -1,26 +1,67 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --color-space: #050914;
+  --color-deep: #091321;
+  --color-panel: #0c1726;
+  --color-raised: #13233a;
+  --color-line: rgba(148, 178, 214, 0.16);
+  --color-line-strong: rgba(148, 178, 214, 0.32);
+  --color-ink: #f1f5f9;
+  --color-soft: #c3d0e0;
+  --color-muted: #94a3b8;
+  --color-accent: #38bdf8;
+  --color-accent-2: #60a5fa;
+  --color-good: #4ccb94;
+  --color-warn: #f2b451;
+  --color-bad: #f27d72;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer base {
+  html, body { height: 100%; overflow: hidden; background: #050914; color-scheme: dark; }
+  body { font-family: var(--font-sans); color: #f1f5f9; font-size: 14px; line-height: 1.5; }
+  button, select, summary, [role="option"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: 0.45; }
+  :focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+  h1, h2, h3 { text-wrap: balance; }
+  table { border-collapse: collapse; width: 100%; }
+  * { scrollbar-width: thin; scrollbar-color: rgba(148, 178, 214, 0.28) transparent; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .glass { background: rgba(10, 20, 35, 0.84); backdrop-filter: blur(18px) saturate(1.2); border: 1px solid var(--color-line); }
+  .num { font-variant-numeric: tabular-nums; }
+  .h { font-size: 13.5px; font-weight: 600; color: var(--color-ink); }
+  .link { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(56, 189, 248, 0.4); }
+  .link:hover { text-decoration-color: currentColor; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--color-line-strong); background: transparent; color: var(--color-ink); font-size: 13px; transition: background 0.15s, border-color 0.15s; }
+  .btn:hover:not(:disabled) { background: var(--color-raised); }
+  .btn[aria-pressed="true"], .btn[data-on="true"] { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.6); }
+  .icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: var(--color-soft); transition: background 0.15s, color 0.15s; }
+  .icon-btn:hover:not(:disabled) { background: var(--color-raised); color: var(--color-ink); }
+  .icon-btn[aria-pressed="true"], .icon-btn[aria-expanded="true"] { color: var(--color-accent); }
+  .field { min-height: 34px; border-radius: 6px; border: 1px solid var(--color-line-strong); background: var(--color-deep); color: var(--color-ink); padding: 0 10px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--color-line); }
+  .row:last-child { border-bottom: 0; }
+  .row > :first-child { color: var(--color-muted); }
+  .row > :last-child { text-align: right; }
+}
+
+input[type="range"] { accent-color: #38bdf8; height: 20px; }
+input[type="checkbox"] { accent-color: #38bdf8; width: 15px; height: 15px; }
+
+/* MapLibre */
+.maplibregl-map { font: inherit !important; background: radial-gradient(ellipse 70% 80% at 50% 50%, #0b1930 0%, #070f1f 45%, #050914 80%); }
+.maplibregl-ctrl-attrib { background: rgba(9, 19, 33, 0.8) !important; color: #94a3b8 !important; font-size: 10.5px; }
+.maplibregl-ctrl-attrib a { color: #c3d0e0 !important; }
+.maplibregl-ctrl-attrib-button { filter: invert(0.8); }
+
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+.sweep { animation: sweep 1.3s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }
+.breathe { animation: breathe 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

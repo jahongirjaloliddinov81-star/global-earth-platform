@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "-p", "3210"], "port": 3210 },
+    { "name": "prod", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "--", "-p", "3211"], "port": 3211 }
+  ]
+}
