@@ -1,4 +1,4 @@
-import { AttributionControl, Map as MlMap, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
+import { AttributionControl, Map as MlMap, setMaxParallelImageRequests, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
 import type { FeatureCollection, Geometry } from "geojson";
 import { api } from "@/lib/api";
 import { FIELD } from "@/lib/fields";
@@ -78,6 +78,7 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
     return () => {};
   }
   setWorkerUrl(new URL("/vendor/maplibre/maplibre-gl-worker.mjs", location.href).href);
+  setMaxParallelImageRequests(48); // the default 16 lets one slow image server hold up elevation and photographs
   const m = new MlMap({
     container, style: buildStyle(), attributionControl: false, maxPitch: MAX_PITCH, maxZoom: MAX_ZOOM, minZoom: 0,
     center: view ? [view.lon, view.lat] : [62, 24], zoom: view?.zoom ?? 1.6, pitch: view?.pitch ?? 0, bearing: view?.bearing ?? 0,
