@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
 
 const panel = "#panel";
@@ -20,10 +20,37 @@ test("finds a place with the keyboard and shows its facts", async ({ page }) => 
   await expect(page.locator(panel)).toContainText("28.975° N, 86.969° E");
 });
 
-test("says so when nothing is found", async ({ page }) => {
+/** The two OpenStreetMap search services, so these tests do not depend on them or use up their limits. */
+async function placeSearch(page: Page, photon: object[] | null, deep: object[]) {
+  await page.route("https://photon.komoot.io/**", (r) => (photon ? r.fulfill({ json: { features: photon }, headers: { "access-control-allow-origin": "*" } }) : r.abort()));
+  await page.route("**/api/search?deep=1*", (r) => r.fulfill({ json: { data: deep } }));
+}
+const zoomedTo = (page: Page) => page.evaluate(() => (document.querySelector('[aria-label="Copy link to this view"]') as HTMLElement).click()).then(() => page.waitForFunction(() => location.search.includes("at="))).then(() => new URL(page.url()).searchParams.get("at")!.split(",").map(Number));
+
+test("says so when nothing is found anywhere", async ({ page }) => {
+  await placeSearch(page, null, []);
   await open(page, "/");
   await page.getByRole("combobox", { name: /Search/ }).fill("zzqqxxzz");
+  await page.keyboard.press("Enter");
   await expect(page.getByText(/Nothing found/)).toBeVisible();
+});
+
+test("goes to a school found while typing", async ({ page }) => {
+  await placeSearch(page, [{ geometry: { coordinates: [71.6511, 41.0017] }, properties: { osm_type: "W", osm_id: 5, osm_key: "amenity", osm_value: "school", type: "house", name: "Namangan shahar 34-maktab", city: "Namangan", country: "Uzbekistan" } }], []);
+  await open(page, "/");
+  await page.getByRole("combobox", { name: /Search/ }).fill("34-maktab");
+  await page.getByRole("option", { name: /34-maktab/ }).click();
+  await expect(page.locator(panel).getByRole("heading", { name: "Namangan shahar 34-maktab" })).toBeVisible();
+  await expect(page.locator(panel)).toContainText("School, Namangan, Uzbekistan");
+  await expect.poll(async () => (await zoomedTo(page))[2], { timeout: 30_000 }).toBeGreaterThan(16);
+});
+
+test("Enter still gets there when the first service is down", async ({ page }) => {
+  await placeSearch(page, null, [{ key: "n1", name: "Korzinka", type: "supermarket", detail: "Namangan", lat: 41, lon: 71.67, s: 1.4, zoom: 17 }]);
+  await open(page, "/");
+  await page.getByRole("combobox", { name: /Search/ }).fill("Korzinka Namangan");
+  await page.keyboard.press("Enter"); // at once, before any answer
+  await expect(page.locator(panel).getByRole("heading", { name: "Korzinka" })).toBeVisible();
 });
 
 test("clicking the globe selects that point", async ({ page }) => {

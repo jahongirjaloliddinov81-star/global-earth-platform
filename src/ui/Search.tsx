@@ -149,7 +149,7 @@ export function Search() {
           {searching && !result.deep && !pending && <button className="w-full rounded-md px-2.5 py-2 text-left text-[13px] text-accent hover:bg-raised" onClick={() => void deepen(false)}>{t("searchMore")}</button>}
           {searching && flat.some((h) => /^[pn]/.test(h.key)) && <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-muted">© OpenStreetMap contributors</p>}
           <p aria-live="polite" className="text-[13px] text-muted">
-            {pending ? <span className="block p-2.5">{t("loading")}</span> : searching && !flat.length ? <span className="block p-2.5">{result.error ?? t("noResults")}</span> : null}
+            {pending ? <span className="block p-2.5">{t("loading")}</span> : searching && !flat.length && (result.deep || !result.error) ? <span className="block p-2.5">{result.error ?? t("noResults")}</span> : null}
           </p>
         </div>
       )}
