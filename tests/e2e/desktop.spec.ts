@@ -123,3 +123,14 @@ test("unknown pages say so", async ({ page }) => {
   await page.goto("/nope");
   await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
 });
+
+test("a close-up says what its picture is, and tilts", async ({ page }) => {
+  await open(page, "/?at=41.3165,69.2485,15&layer=none&show=relief,buildings,roads");
+  // Test builds have no Esri key: the fallback must be named, never passed off as sharp.
+  const ground = page.getByRole("region", { name: "Image of the ground" });
+  await expect(ground).toContainText("Sentinel-2");
+  await expect(ground).toContainText("Close-up photographs are off");
+  const tilt = page.getByRole("button", { name: "Tilt the view" });
+  await tilt.click();
+  await expect(tilt).toHaveAttribute("aria-pressed", "true");
+});
