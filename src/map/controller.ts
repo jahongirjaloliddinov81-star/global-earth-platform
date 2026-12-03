@@ -1,4 +1,4 @@
-import { addProtocol, AttributionControl, Map as MlMap, setMaxParallelImageRequests, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type RasterTileSource } from "maplibre-gl";
+import type { GeoJSONSource, Map as MlMap, MapMouseEvent, RasterTileSource } from "maplibre-gl";
 import type { FeatureCollection, Geometry } from "geojson";
 import { api } from "@/lib/api";
 import { FIELD } from "@/lib/fields";
@@ -9,6 +9,7 @@ import type { EarthEvent, Envelope, GridHeader } from "@/lib/types";
 import type { EventsResponse, Fire, Volcano } from "@/server/events";
 import { isolines, pressureCentres } from "./contours";
 import { AirLayer } from "./air-layer";
+import { loadEngine, viaRetry } from "./engine";
 import { FieldLayer } from "./field-layer";
 import { PHOTO_TILES, photoTrouble } from "./imagery";
 import { NightLayer } from "./night-layer";
@@ -26,7 +27,7 @@ function signal<T>(initial: T) {
 }
 export const fieldStatus = signal<FieldStatus>({ id: null, loading: false, error: null, header: null });
 export const cursor = signal<Cursor | null>(null);
-export const mapReady = signal<"loading" | "ready" | "unsupported">("loading");
+export const mapReady = signal<"loading" | "ready" | "unsupported" | "failed">("loading");
 export const selectedEvent = signal<EarthEvent | null>(null);
 export const tileTrouble = signal<string | null>(null);
 /** Where the view has come to rest. */
@@ -74,42 +75,20 @@ function fitZoom() {
   return Math.max(0, Math.log2((d * 0.46 * 2 * Math.PI * Math.cos(lat)) / 512));
 }
 
-/**
- * Tile downloads that survive a bad line: a dropped or stalled one is asked for again, waiting longer each time, so it does
- * not leave a hole in the map. "Not found" is an answer and is passed on at once.
- */
-async function loadTile({ url }: { url: string }, { signal }: AbortController) {
-  for (let i = 0; ; i++) {
-    let status = 0;
-    try {
-      const r = await fetch(url.replace(/^tile:/, "https:"), { signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
-      if (r.ok) return { data: await r.arrayBuffer(), cacheControl: r.headers.get("cache-control"), expires: r.headers.get("expires") };
-      status = r.status;
-    } catch (e) {
-      if (signal.aborted || i === 4) throw e;
-    }
-    if ((status && status < 500 && status !== 429) || i === 4) throw Object.assign(new Error(`Tile answered ${status}`), { status });
-    await new Promise((f) => setTimeout(f, 600 * 2 ** i));
-    signal.throwIfAborted();
-  }
-}
-
 export async function createMap(container: HTMLElement, view: View | null): Promise<() => void> {
   if (!document.createElement("canvas").getContext("webgl2")) {
     mapReady.set("unsupported");
     return () => {};
   }
-  setWorkerUrl(new URL(`/vendor/maplibre/maplibre-gl-worker.mjs?v=${process.env.MAPLIBRE_VERSION}`, location.href).href);
-  setMaxParallelImageRequests(48); // the default 16 lets one slow image server hold up elevation and photographs
-  addProtocol("tile", loadTile);
-  const m = new MlMap({
-    transformRequest: (url, type) => ({ url: type === "Tile" ? url.replace(/^https:/, "tile:") : url }),
+  const ml = await loadEngine();
+  const m = new ml.Map({
+    transformRequest: viaRetry,
     container, style: buildStyle(), attributionControl: false, maxPitch: MAX_PITCH, maxZoom: MAX_ZOOM, minZoom: 0,
     center: view ? [view.lon, view.lat] : [62, 24], zoom: view?.zoom ?? 1.6, pitch: view?.pitch ?? 0, bearing: view?.bearing ?? 0,
     canvasContextAttributes: { antialias: true }, pixelRatio: Math.min(2, devicePixelRatio || 1),
   });
   map = m;
-  m.addControl(new AttributionControl({ compact: true }), "top-right"); // the bottom corners are under the panel and the timeline
+  m.addControl(new ml.AttributionControl({ compact: true }), "top-right"); // the bottom corners are under the panel and the timeline
   const field = new FieldLayer("field");
   const night = new NightLayer("night-side");
   const particles = new ParticleLayer("particles");

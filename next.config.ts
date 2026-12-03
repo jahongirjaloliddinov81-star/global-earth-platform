@@ -1,10 +1,13 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { NextConfig } from "next";
 
 const maplibre = JSON.parse(fs.readFileSync("node_modules/maplibre-gl/package.json", "utf8")).version as string;
 
+const sha = (f: string) => createHash("sha384").update(fs.readFileSync(`node_modules/maplibre-gl/dist/${f}`)).digest("base64");
+
 const nextConfig: NextConfig = {
-  env: { MAPLIBRE_VERSION: maplibre },
+  env: { MAPLIBRE_VERSION: maplibre, MAPLIBRE_SHA_MAIN: sha("maplibre-gl.mjs"), MAPLIBRE_SHA_WORKER: sha("maplibre-gl-worker.mjs") },
   cacheComponents: true,
   partialPrefetching: true,
   // The gazetteer is read with fs at runtime, so file tracing cannot see it.

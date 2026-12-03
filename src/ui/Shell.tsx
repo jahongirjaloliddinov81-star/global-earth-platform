@@ -47,7 +47,7 @@ export function Shell({ children }: { children: ReactNode }) {
     set(link.patch);
     if (hasSession()) void startSync();
     let stop: (() => void) | undefined, gone = false;
-    createMap(holder.current!, link.view ?? (link.patch.selection ? { ...link.patch.selection, zoom: 4 } : null)).then((f) => { if (gone) f(); else stop = f; }, (e) => { console.error(e); mapReady.set("unsupported"); });
+    createMap(holder.current!, link.view ?? (link.patch.selection ? { ...link.patch.selection, zoom: 4 } : null)).then((f) => { if (gone) f(); else stop = f; }, (e) => { console.error(e); if (!gone) mapReady.set("failed"); });
     return () => { gone = true; stop?.(); };
   }, []);
 
@@ -94,6 +94,11 @@ export function Shell({ children }: { children: ReactNode }) {
       {ready === "unsupported" && (
         <div className="absolute inset-0 grid place-items-center bg-space p-8 text-center">
           <div className="max-w-sm"><h2 className="text-lg font-semibold">The 3D Earth needs WebGL 2</h2><p className="mt-2 text-soft">This browser or device does not offer it. Search, forecasts, charts and event lists still work in the panel.</p></div>
+        </div>
+      )}
+      {ready === "failed" && (
+        <div role="alert" className="absolute inset-0 grid place-items-center p-8 text-center">
+          <div className="max-w-sm"><h2 className="text-lg font-semibold">The Earth could not be downloaded</h2><p className="mt-2 text-soft">The connection keeps dropping. Search, forecasts and lists still work in the panel.</p><button className="btn mt-4" onClick={() => location.reload()}>{t("retry")}</button></div>
         </div>
       )}
       {ready === "loading" && <p role="status" className="breathe pointer-events-none absolute inset-0 grid place-items-center text-muted">{t("loading")}</p>}
