@@ -1,3 +1,5 @@
+import { numText, unitText } from "@/i18n/text";
+
 export type TempUnit = "C" | "F";
 export type WindUnit = "ms" | "kmh" | "mph" | "kn";
 export type System = "metric" | "imperial";
@@ -29,6 +31,6 @@ export function fmt(value: number | null | undefined, unit: string, p: UnitPrefs
   if (value == null || !Number.isFinite(value)) return "—";
   const [v, u] = convert(value, unit, p);
   const d = digits ?? (unit === "Δ°C" ? 1 : DIGITS[u] ?? 1);
-  const n = v.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-(0(?:\.0+)?)$/, "$1");
-  return u === "%" || u.startsWith("°") ? `${n}${u}` : u ? `${n} ${u}` : n;
+  const n = numText(v, d).replace(/^-(0(?:[.,]0+)?)$/, "$1");
+  return u === "%" || u.startsWith("°") ? `${n}${u}` : u ? `${n} ${unitText(u)}` : n;
 }

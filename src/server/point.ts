@@ -137,7 +137,7 @@ export async function loadElevation(lat: number, lon: number): Promise<number | 
 export interface GeoHit { id: number; name: string; latitude: number; longitude: number; country?: string; country_code?: string; admin1?: string; feature_code?: string; population?: number; timezone?: string; elevation?: number }
 export async function geocode(name: string, language: string): Promise<GeoHit[]> {
   const r = await cached("geocode", `${language}:${name.toLowerCase()}`, () =>
-    getJson<{ results?: GeoHit[] }>("geocode", openMeteo("geocoding-api", "/v1/search", { name, count: 8, language, format: "json" }), { timeoutMs: 8000, retries: 1 }));
+    getJson<{ results?: GeoHit[] }>("geocode", openMeteo("geocoding-api", "/v1/search", { name, count: 8, language: language === "ru" ? "ru" : "en", format: "json" }), { timeoutMs: 8000, retries: 1 }));
   return r.value.results ?? [];
 }
 

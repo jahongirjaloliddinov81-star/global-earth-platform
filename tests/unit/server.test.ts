@@ -158,6 +158,8 @@ describe("places", () => {
     const hits = await search("himalayas", "en");
     expect(hits[0]).toMatchObject({ name: "Himalayas", type: "mountains" });
     expect((await search("41.3, 69.2", "en"))[0].type).toBe("coordinates");
+    expect((await search("Fransiya", "uz"))[0].name).toBe("France"); // shown in the reader's language by the browser
+    expect((await search("Tinch okeani", "uz"))[0].name).toContain("Pacific");
     vi.stubGlobal("fetch", () => new Promise(() => {})); // a provider that never answers must not hold the search box
     const t = Date.now();
     expect((await search("sahara", "en"))[0].name).toBe("Sahara");

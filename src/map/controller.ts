@@ -1,4 +1,4 @@
-import type { GeoJSONSource, Map as MlMap, MapMouseEvent, RasterTileSource } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, Map as MlMap, MapMouseEvent, RasterTileSource } from "maplibre-gl";
 import type { FeatureCollection, Geometry } from "geojson";
 import { api } from "@/lib/api";
 import { FIELD } from "@/lib/fields";
@@ -9,6 +9,7 @@ import type { EarthEvent, Envelope, GridHeader } from "@/lib/types";
 import type { EventsResponse, Fire, Volcano } from "@/server/events";
 import { isolines, pressureCentres } from "./contours";
 import { AirLayer } from "./air-layer";
+import { cityNames, isEnglish, languageVersion, place, tr } from "@/i18n/text";
 import { loadEngine, viaRetry } from "./engine";
 import { FieldLayer } from "./field-layer";
 import { PHOTO_TILES, photoTrouble } from "./imagery";
@@ -154,7 +155,32 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
   const point = (lon: number, lat: number, properties: object): GeoJSON.Feature => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [lon, lat] } });
 
   const loaded = new Set<string>();
-  const lazy = (on: boolean, ids: string[]) => { if (on) for (const id of ids) if (!loaded.has(id)) { loaded.add(id); data(id, `/geo/${id}.json`); } };
+  const lazy = (on: boolean, ids: string[]) => { if (on) for (const id of ids) if (!loaded.has(id)) { loaded.add(id); if (NAMED.includes(id)) void names(id); else data(id, `/geo/${id}.json`); } };
+
+  // ── Names on the map, in the reader's language ──
+  const NAMED = ["country-labels", "feature-labels"];
+  const english = new Map<string, FeatureCollection>();
+  async function names(id: string) {
+    if (isEnglish()) return data(id, `/geo/${id}.json`);
+    try {
+      const c = english.get(id) ?? (await (await fetch(`/geo/${id}.json`)).json()) as FeatureCollection;
+      english.set(id, c);
+      if (map === m) data(id, fc(c.features.map((f) => ({ ...f, properties: { ...f.properties, name: place(String(f.properties?.name)) } }))));
+    } catch { if (map === m) data(id, `/geo/${id}.json`); }
+  }
+  function relabel() {
+    for (const id of NAMED) if (loaded.has(id)) void names(id);
+    const { lang } = getState().prefs, own = lang === "en" ? [] : [["get", `name:${lang}`]];
+    const text = (...rest: string[]) => ["coalesce", ...own, ...rest.map((k) => ["get", k])] as unknown as ExpressionSpecification;
+    // Without names in this language: our own list, then the local name where it is in Latin letters, then English.
+    const cities = Object.entries(cityNames()).flat();
+    m.setLayoutProperty("label-places", "text-field", cities.length ? ["match", ["get", "name:en"], ...cities, ["case", ["==", ["get", "name"], ["get", "name:latin"]], ["get", "name"], ["coalesce", ["get", "name:en"], ["get", "name"]]]] as unknown as ExpressionSpecification : text("name:en", "name"));
+    m.getCanvas().setAttribute("aria-label", tr("Map"));
+    const credit = m.getContainer().querySelector(".maplibregl-ctrl-attrib-button");
+    for (const a of ["title", "aria-label"]) credit?.setAttribute(a, tr("Data credits"));
+    m.setLayoutProperty("label-roads", "text-field", text("name:latin", "name", "ref"));
+    m.setLayoutProperty("label-poi", "text-field", text("name:latin", "name"));
+  }
 
   function outlines(s: State) {
     const z = m.getZoom();
@@ -350,7 +376,8 @@ export async function createMap(container: HTMLElement, view: View | null): Prom
     src.setTiles([url]);
   }
 
-  stop.push(subscribe(sync));
+  stop.push(subscribe(sync), languageVersion.subscribe(relabel));
+  if (!isEnglish()) relabel();
   sync();
   // Keep "now" honest: move the terminator and pick up new model runs.
   const clock = setInterval(() => {

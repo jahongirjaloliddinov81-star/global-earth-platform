@@ -21,6 +21,8 @@ export async function open(page: Page, path: string) {
     const u = new URL(r.request().url());
     return r.fulfill({ contentType: "application/gzip", body: grid(u.pathname.split("/").pop()!, u.searchParams.get("time")) });
   });
+  // The map engine from disk: the same files the app fetches from the CDN, without waiting for the line.
+  await page.route("https://cdn.jsdelivr.net/npm/maplibre-gl@*/dist/*", (r) => r.fulfill({ path: `node_modules/maplibre-gl/dist/${r.request().url().split("/").pop()}`, headers: { "access-control-allow-origin": "*", "content-type": "text/javascript" } }));
   await page.goto(path);
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: /^Loading$/ })).toHaveCount(0);

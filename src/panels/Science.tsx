@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useApi } from "@/lib/api";
 import { annual, koppen, monthlyNormals, trendPerDecade } from "@/lib/climate";
 import { DATASETS, type DatasetId } from "@/lib/datasets";
-import { astronomicalSeason, compass, distanceKm } from "@/lib/geo";
+import { astronomicalSeason, distanceKm } from "@/lib/geo";
+import { compassText, dateText, isEnglish, numText, tr, trAny, unitText } from "@/i18n/text";
 import { set, useStore, type Selection } from "@/lib/store";
 import type { EarthEvent, Envelope, Provenance } from "@/lib/types";
 import type { EventsResponse, Volcano } from "@/server/events";
@@ -18,13 +19,13 @@ import { at, dayHour, dayOnly, EventRow, fullDay, Intro, LayerPicker, monthYear,
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 const ms = (p: [string, number][]): Datum[] => p.map(([t, v]) => [Date.parse(t), v]);
 const Key = ({ items }: { items: [string, string][] }) => (
-  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-soft">{items.map(([c, l]) => <li key={l} className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: c }} />{l}</li>)}</ul>
+  <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-soft">{items.map(([c, l]) => <li key={l} className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: c }} />{tr(l)}</li>)}</ul>
 );
 
 /** "None listed" is only true for providers that answered. */
 function NoneListed({ sources, what }: { sources: Provenance[]; what: string }) {
   const down = sources.filter((s) => s.status === "UNAVAILABLE").map((s) => DATASETS[s.dataset as DatasetId].provider);
-  return <Empty>{down.length ? `Cannot say whether there are ${what}: ${down.join(" and ")} did not answer.` : `No ${what} are listed by the connected providers.`}</Empty>;
+  return <Empty>{down.length ? tr("Cannot say whether there are {what}: {who} did not answer.", { what: tr(what), who: down.join(", ") }) : tr("No {what} are listed by the connected providers.", { what: tr(what) })}</Empty>;
 }
 
 // ─── Atmosphere ───────────────────────────────────────────────────────────
@@ -37,7 +38,7 @@ export function Atmosphere() {
     <>
       <Intro title="The moving atmosphere">Real wind vectors from NOAA&apos;s GFS model carry every tracer on the map. Read exact values under the pointer.</Intro>
       <LayerPicker ids={["wind", "wind850", "wind500", "wind250", "pressure", "vapor", "precipitation", "reflectivity", "cape", "clouds", "ozone"]} />
-      {field === "pressure" && <p className="pb-5 text-[13px] text-soft">H and L mark pressure centres found in this model field by the app, at least 3 hPa away from their surroundings. They are not official analyses.</p>}
+      {field === "pressure" && <p className="pb-5 text-[13px] text-soft">{tr("H and L mark pressure centres found in this model field by the app, at least 3 hPa away from their surroundings. They are not official analyses.")}</p>}
       <Block title="Active storms">
         <Async of={events}>{(d) => (
           <>
@@ -46,7 +47,7 @@ export function Atmosphere() {
           </>
         )}</Async>
       </Block>
-      <Block title="Not shown here"><p className="text-[13px] text-soft">Weather fronts and lightning have no open global feed with known quality, so the map leaves them out instead of guessing.</p></Block>
+      <Block title="Not shown here"><p className="text-[13px] text-soft">{tr("Weather fronts and lightning have no open global feed with known quality, so the map leaves them out instead of guessing.")}</p></Block>
     </>
   );
 }
@@ -79,10 +80,10 @@ function Marine({ s }: { s: Selection }) {
         return (
           <>
             <dl>
-              <Row label="Waves">{f(n(x.wave_height), "m")}, every {f(n(x.wave_period), "s", 0)}, from {compass(Number(x.wave_direction))}</Row>
-              <Row label="Swell">{f(n(x.swell_wave_height), "m")}, every {f(n(x.swell_wave_period), "s", 0)}, from {compass(Number(x.swell_wave_direction))}</Row>
+              <Row label="Waves">{tr("{h}, every {t}, from {d}", { h: f(n(x.wave_height), "m"), t: f(n(x.wave_period), "s", 0), d: compassText(Number(x.wave_direction)) })}</Row>
+              <Row label="Swell">{tr("{h}, every {t}, from {d}", { h: f(n(x.swell_wave_height), "m"), t: f(n(x.swell_wave_period), "s", 0), d: compassText(Number(x.swell_wave_direction)) })}</Row>
               <Row label="Wind waves">{f(n(x.wind_wave_height), "m")}</Row>
-              <Row label="Current">{f(n(x.ocean_current_velocity), "m/s", 2)} toward {compass(Number(x.ocean_current_direction))}</Row>
+              <Row label="Current">{tr("{v} toward {d}", { v: f(n(x.ocean_current_velocity), "m/s", 2), d: compassText(Number(x.ocean_current_direction)) })}</Row>
               <Row label="Sea temperature">{f(n(x.sea_surface_temperature), "°C", 1)}</Row>
               <Row label="Sea level against mean">{f(n(x.sea_level_height_msl), "m", 2)}</Row>
             </dl>
@@ -111,10 +112,10 @@ export function IndicatorBlock({ id, title, change }: { id: string; title: strin
         const digits = Math.abs(last[1]) < 10 ? 2 : id === "co2" ? 1 : 0;
         return (
           <>
-            <p className="num"><strong className="text-[22px] font-semibold">{id === "gistemp" && last[1] > 0 ? "+" : ""}{(last[1] * k).toFixed(digits)} {unit}</strong> <span className="text-[12.5px] text-muted">{monthYear(Date.parse(last[0]))}{change && yearAgo ? `, ${last[1] >= yearAgo[1] ? "up" : "down"} ${Math.abs((last[1] - yearAgo[1]) * k).toFixed(1)} ${unit} in a year` : ""}</span></p>
+            <p className="num"><strong className="text-[22px] font-semibold">{id === "gistemp" && last[1] > 0 ? "+" : ""}{numText(last[1] * k, digits)} {unitText(unit)}</strong> <span className="text-[12.5px] text-muted">{monthYear(Date.parse(last[0]))}{change && yearAgo ? `, ${last[1] >= yearAgo[1] ? tr("up {v} in a year", { v: `${numText(Math.abs((last[1] - yearAgo[1]) * k), 1)} ${unitText(unit)}` }) : tr("down {v} in a year", { v: `${numText(Math.abs((last[1] - yearAgo[1]) * k), 1)} ${unitText(unit)}` })}` : ""}</span></p>
             <Chart title={d.label} unit={unit} xFormat={id === "co2" ? fullDay : monthYear} tickFormat={yearOnly} zero={id === "solarcycle" || id === "gistemp"}
               series={d.trend ? [{ name: "Monthly", points: sc(d.series), color: FAINT, width: 1 }, { name: "Smoothed", points: sc(d.trend), color: SERIES[0] }] : [{ name: d.label, points: sc(d.series), width: 1.5 }]} />
-            {d.note && <p className="text-[12.5px] text-muted">{d.note}.</p>}
+            {d.note && <p className="text-[12.5px] text-muted">{tr(d.note)}.</p>}
             <Source s={source} />
           </>
         );
@@ -141,27 +142,27 @@ export function Geology() {
       {overlays.plates && <div className="mt-2"><Key items={[[PLATE_COLORS.divergent, "Plates part"], [PLATE_COLORS.transform, "Plates slide past"], [PLATE_COLORS.subduction, "Plate sinks"], [PLATE_COLORS.convergent, "Plates collide"]]} /></div>}
       {picked && (
         <div className="mt-5 rounded-md bg-deep p-3.5">
-          <h2 className="text-[16px] font-semibold">{picked.title}</h2>
+          <h2 className="text-[16px] font-semibold">{trAny(picked.title)}</h2>
           <dl className="mt-1">
-            <Row label="Magnitude">{picked.severity ?? "not given"}</Row>
+            <Row label="Magnitude">{picked.severity ?? tr("not given")}</Row>
             <Row label="Depth">{f(picked.depthKm, "km")}</Row>
             <Row label="Time">{utcText(picked.startedAt)}</Row>
-            <Row label="PAGER impact alert">{picked.alert ?? "none issued"}</Row>
+            <Row label="PAGER impact alert">{tr(picked.alert ?? "none issued")}</Row>
           </dl>
-          <a className="link mt-2 inline-block text-[13px]" href={picked.url} target="_blank" rel="noreferrer">Full report at USGS</a>
+          <a className="link mt-2 inline-block text-[13px]" href={picked.url} target="_blank" rel="noreferrer">{tr("Full report at USGS")}</a>
         </div>
       )}
       <div className="mt-5">
         <Block title="Latest earthquakes" aside={
           <span className="flex gap-1.5">
-            <select aria-label="Smallest magnitude" className="field min-h-8" value={q.min} onChange={(e) => set({ quakes: { ...q, min: Number(e.target.value) } })}>{[1, 2.5, 4.5, 6].map((m) => <option key={m} value={m}>M {m}+</option>)}</select>
-            <select aria-label="Period" className="field min-h-8" value={q.span} onChange={(e) => set({ quakes: { ...q, span: e.target.value as "day" } })}><option value="day">1 day</option><option value="week">7 days</option><option value="month">30 days</option></select>
+            <select aria-label={tr("Smallest magnitude")} className="field min-h-8" value={q.min} onChange={(e) => set({ quakes: { ...q, min: Number(e.target.value) } })}>{[1, 2.5, 4.5, 6].map((m) => <option key={m} value={m}>M {m}+</option>)}</select>
+            <select aria-label={tr("Period")} className="field min-h-8" value={q.span} onChange={(e) => set({ quakes: { ...q, span: e.target.value as "day" } })}><option value="day">{tr("1 day")}</option><option value="week">{tr("7 days")}</option><option value="month">{tr("30 days")}</option></select>
           </span>}>
           <Async of={r} height={300}>{({ data, source }) => (
             <>
-              <p className="pb-1 text-[12.5px] text-muted">{data.length.toLocaleString("en-GB")} events{data.length > 0 && `, strongest M ${Math.max(...data.map((e) => e.magnitude ?? 0)).toFixed(1)}`}</p>
+              <p className="pb-1 text-[12.5px] text-muted">{tr("{n} events", { n: numText(data.length) })}{data.length > 0 && `, ${tr("strongest M {m}", { m: numText(Math.max(...data.map((e) => e.magnitude ?? 0)), 1) })}`}</p>
               {data.slice(0, more ? 100 : 8).map((e) => <EventRow key={e.id} e={e} selected={e.id === eventId} />)}
-              {data.length > 8 && <button className="btn mt-2" onClick={() => setMore(!more)}>{more ? "Show fewer" : `Show up to ${Math.min(100, data.length)}`}</button>}
+              {data.length > 8 && <button className="btn mt-2" onClick={() => setMore(!more)}>{more ? tr("Show fewer") : tr("Show up to {n}", { n: Math.min(100, data.length) })}</button>}
               <Source s={source} />
             </>
           )}</Async>
@@ -187,24 +188,24 @@ function QuakeHistory() {
   const [form, setForm] = useState({ start: "2011-03-11", end: "2011-03-13", min: "6" });
   const [ask, setAsk] = useState<string | null>(null);
   const r = useApi<Envelope<EarthEvent[]>>(ask);
-  const field = (k: "start" | "end") => <input type="date" aria-label={k === "start" ? "From" : "To"} className="field min-w-0 flex-1" min="1900-01-01" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />;
+  const field = (k: "start" | "end") => <input type="date" aria-label={k === "start" ? tr("From") : tr("To")} className="field min-w-0 flex-1" min="1900-01-01" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />;
   return (
     <Block title="Search the catalogue">
       <form className="flex flex-wrap gap-1.5" onSubmit={(e) => { e.preventDefault(); setAsk(`/api/earthquakes?start=${form.start}&end=${form.end}&min=${form.min}`); }}>
         {field("start")}{field("end")}
-        <select aria-label="Smallest magnitude" className="field" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })}>{[4.5, 6, 7, 8].map((m) => <option key={m} value={m}>M {m}+</option>)}</select>
-        <button className="btn">Search</button>
+        <select aria-label={tr("Smallest magnitude")} className="field" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })}>{[4.5, 6, 7, 8].map((m) => <option key={m} value={m}>M {m}+</option>)}</select>
+        <button className="btn">{tr("Search")}</button>
       </form>
       {ask && <div className="mt-2"><Async of={r}>{({ data, source }) => <>{data.length ? data.slice(0, 25).map((e) => <EventRow key={e.id} e={e} />) : <Empty>No earthquakes match. Try a lower magnitude or a longer period.</Empty>}<Source s={source} /></>}</Async></div>}
     </Block>
   );
 }
 
-const year = (y: number | null) => (y == null ? "no dated eruption" : y < 0 ? `${-y} BCE` : String(y));
+const year = (y: number | null) => (y == null ? tr("no dated eruption") : y < 0 ? tr("{n} BCE", { n: -y }) : String(y));
 
 function Summary({ id }: { id: number }) {
   const r = useApi<{ summary: string }>(`/api/volcanoes?id=${id}`);
-  return r.data ? <p className="py-2 text-[13px] text-soft">{r.data.summary}</p> : null;
+  return r.data ? <p className="py-2 text-[13px] text-soft">{!isEnglish() && <span className="block text-muted">{tr("Written by the Smithsonian, in English:")}</span>}{r.data.summary}</p> : null;
 }
 
 function Volcanoes({ s }: { s: Selection | null }) {
@@ -219,20 +220,20 @@ function Volcanoes({ s }: { s: Selection | null }) {
           <>
             {near.map(({ v, d }) => (
               <details key={v.id} className="border-b border-line py-2" open={d < 15}>
-                <summary className="flex justify-between gap-3 rounded"><span>{v.name}</span><span className="num text-[12.5px] text-muted">{f(d, "km")} away</span></summary>
-                <dl className="mt-1"><Row label="Type">{v.type}</Row><Row label="Last known eruption">{year(v.lastEruption)}</Row><Row label="Elevation">{f(v.elevation, "m", 0)}</Row><Row label="Setting">{v.setting}</Row></dl>
+                <summary className="flex justify-between gap-3 rounded"><span>{v.name}</span><span className="num text-[12.5px] text-muted">{tr("{d} away", { d: f(d, "km") })}</span></summary>
+                <dl className="mt-1"><Row label="Type">{trAny(v.type)}</Row><Row label="Last known eruption">{year(v.lastEruption)}</Row><Row label="Elevation">{f(v.elevation, "m", 0)}</Row><Row label="Setting">{v.setting.split(" / ").map((x) => tr(x)).join(", ")}</Row></dl>
                 <Summary id={v.id} />
-                <a className="link text-[13px]" href={`https://volcano.si.edu/volcano.cfm?vn=${v.id}`} target="_blank" rel="noreferrer">Eruption history at the Smithsonian</a>
+                <a className="link text-[13px]" href={`https://volcano.si.edu/volcano.cfm?vn=${v.id}`} target="_blank" rel="noreferrer">{tr("Eruption history at the Smithsonian")}</a>
               </details>
             ))}
-            <h4 className="mt-3 text-[13px] font-medium text-soft">Raised alert levels, United States</h4>
+            <h4 className="mt-3 text-[13px] font-medium text-soft">{tr("Raised alert levels, United States")}</h4>
             <ul>{up.map((v) => (
               <li key={v.id} className="flex items-baseline justify-between gap-3 border-b border-line py-1.5 text-[13px]">
                 <button className="link text-left" onClick={() => goTo({ ...v, type: "volcano" })}>{v.name}</button>
-                <a className="num text-soft hover:text-ink" href={v.alertUrl!} target="_blank" rel="noreferrer">{v.alertLevel!.toLowerCase()}, aviation {v.alertColor!.toLowerCase()}</a>
+                <a className="num text-soft hover:text-ink" href={v.alertUrl!} target="_blank" rel="noreferrer">{tr("{a}, aviation {b}", { a: tr(v.alertLevel!.toLowerCase()), b: tr(v.alertColor!.toLowerCase()) })}</a>
               </li>
             ))}</ul>
-            <p className="mt-2 text-[12.5px] text-muted">{data.length.toLocaleString("en-GB")} volcanoes active in the last 12,000 years are on the map. No open global feed of alert levels exists; other countries publish their own.</p>
+            <p className="mt-2 text-[12.5px] text-muted">{tr("{n} volcanoes active in the last 12,000 years are on the map. No open global feed of alert levels exists; other countries publish their own.", { n: numText(data.length) })}</p>
             {sources.map((x) => <Source key={x.dataset} s={x} />)}
           </>
         );
@@ -256,7 +257,7 @@ export function Hydrology() {
     <>
       {!s && <Intro title="Rivers and lakes">Click a river to see how much water the GloFAS model says it carries. Almost no river on Earth has a public live gauge, so these are model values.</Intro>}
       <PlaceHeader prompt="Click on or near a river, or search for one by name." />
-      {!s && <div className="flex flex-wrap gap-1.5 py-5">{RIVERS.map(([name, lat, lon]) => <button key={name} className="btn" onClick={() => goTo({ name, lat, lon, type: "city" })}>{name}</button>)}</div>}
+      {!s && <div className="flex flex-wrap gap-1.5 py-5">{RIVERS.map(([name, lat, lon]) => <button key={name} className="btn" onClick={() => goTo({ name: tr(name), lat, lon, type: "city" })}>{tr(name)}</button>)}</div>}
       {s && (
         <Block title="River discharge">
           <Async of={r} height={220}>{({ data: d, source }) => {
@@ -266,9 +267,9 @@ export function Hydrology() {
             if (q.river_discharge.every((v) => v == null)) return <Empty>No modelled river in this 5 km cell.</Empty>;
             return (
               <>
-                <p className="num"><strong className="text-[22px] font-semibold">{f(cur, "m³/s", cur != null && cur < 10 ? 2 : 0)}</strong> <span className="text-[12.5px] text-muted">modelled for today</span></p>
+                <p className="num"><strong className="text-[22px] font-semibold">{f(cur, "m³/s", cur != null && cur < 10 ? 2 : 0)}</strong> <span className="text-[12.5px] text-muted">{tr("modelled for today")}</span></p>
                 <Chart title="Discharge" unit={c.unit("m³/s")} zero at={today} atLabel="today" xFormat={fullDay} tickFormat={dayOnly} band={{ name: "Ensemble range", color: "rgba(43,153,217,0.25)", points: q.time.map((t, k) => [wall(String(t)), n(q.river_discharge_min[k]) == null ? null : c.value(Number(q.river_discharge_min[k]), "m³/s"), n(q.river_discharge_max[k]) == null ? null : c.value(Number(q.river_discharge_max[k]), "m³/s")]) }} series={[{ name: "Discharge", points: c.points(q.time, q.river_discharge, "m³/s") }]} />
-                <p className="text-[12.5px] text-muted">Before today the model uses analysed weather; after it, forecast weather. If the value looks too small, click closer to the main channel.</p>
+                <p className="text-[12.5px] text-muted">{tr("Before today the model uses analysed weather; after it, forecast weather. If the value looks too small, click closer to the main channel.")}</p>
                 <Source s={source} />
               </>
             );
@@ -279,9 +280,9 @@ export function Hydrology() {
         <Async of={events}>{(d) => <>{water.length ? water.slice(0, 12).map((e) => <EventRow key={e.id} e={e} />) : <NoneListed sources={d.sources} what="open flood or drought alerts" />}{d.sources.filter((x) => x.dataset === "gdacs").map((x) => <Source key={x.dataset} s={x} />)}</>}</Async>
       </Block>
       <Block title="Satellite views of water"><div className="flex flex-wrap gap-1.5">
-        <button className="btn" onClick={() => set({ gibs: "MODIS_Combined_Flood_2-Day", field: null })}>Flood water</button>
-        <button className="btn" onClick={() => set({ gibs: "SMAP_L4_Analyzed_Surface_Soil_Moisture", field: null })}>Soil moisture</button>
-        <button className="btn" onClick={() => set({ gibs: null })}>Remove</button>
+        <button className="btn" onClick={() => set({ gibs: "MODIS_Combined_Flood_2-Day", field: null })}>{tr("Flood water")}</button>
+        <button className="btn" onClick={() => set({ gibs: "SMAP_L4_Analyzed_Surface_Soil_Moisture", field: null })}>{tr("Soil moisture")}</button>
+        <button className="btn" onClick={() => set({ gibs: null })}>{tr("Remove")}</button>
       </div></Block>
     </>
   );
@@ -296,12 +297,12 @@ export function Cryosphere() {
       <LayerPicker ids={["seaice", "snowdepth"]} />
       <Ice pole="north" title="Arctic sea ice" /><Ice pole="south" title="Antarctic sea ice" />
       <Block title="From satellites"><div className="flex flex-wrap gap-1.5">
-        <button className="btn" onClick={() => set({ gibs: "VIIRS_NOAA20_NDSI_Snow_Cover", field: null })}>Snow cover</button>
-        <button className="btn" onClick={() => set({ gibs: "AMSRU2_Sea_Ice_Concentration_12km", field: null })}>Sea ice archive</button>
-        <button className="btn" onClick={() => flyTo(84, 0, 2.2)}>Go to the Arctic</button>
-        <button className="btn" onClick={() => flyTo(-84, 0, 2.2)}>Go to Antarctica</button>
+        <button className="btn" onClick={() => set({ gibs: "VIIRS_NOAA20_NDSI_Snow_Cover", field: null })}>{tr("Snow cover")}</button>
+        <button className="btn" onClick={() => set({ gibs: "AMSRU2_Sea_Ice_Concentration_12km", field: null })}>{tr("Sea ice archive")}</button>
+        <button className="btn" onClick={() => flyTo(84, 0, 2.2)}>{tr("Go to the Arctic")}</button>
+        <button className="btn" onClick={() => flyTo(-84, 0, 2.2)}>{tr("Go to Antarctica")}</button>
       </div>
-      <p className="mt-2.5 text-[12.5px] text-muted">The white outlines are glaciers and ice sheets from Natural Earth. They show one moment, not retreat. Permafrost and glacier change need datasets that are not connected yet.</p></Block>
+      <p className="mt-2.5 text-[12.5px] text-muted">{tr("The white outlines are glaciers and ice sheets from Natural Earth. They show one moment, not retreat. Permafrost and glacier change need datasets that are not connected yet.")}</p></Block>
     </>
   );
 }
@@ -314,13 +315,13 @@ function Ice({ pole, title }: { pole: "north" | "south"; title: string }) {
   const r = useApi<Envelope<SeaIce>>(`/api/seaice/${pole}`);
   const [cmp, setCmp] = useState("2012");
   return (
-    <Block title={title} aside={<label className="text-[12px] text-muted">Compare with <select className="field min-h-8" value={cmp} onChange={(e) => setCmp(e.target.value)}>{Object.keys(r.data?.data.years ?? { 2012: 1 }).reverse().map((y) => <option key={y}>{y}</option>)}</select></label>}>
+    <Block title={title} aside={<label className="text-[12px] text-muted">{tr("Compare with")} <select className="field min-h-8" value={cmp} onChange={(e) => setCmp(e.target.value)}>{Object.keys(r.data?.data.years ?? { 2012: 1 }).reverse().map((y) => <option key={y}>{y}</option>)}</select></label>}>
       <Async of={r} height={230}>{({ data: d, source }) => {
         const cur = d.latest.date.slice(0, 4);
         const pts = (a: (number | null)[]): Datum[] => a.map((v, i) => [doy(i), v] as Datum).filter((p) => p[1] != null);
         return (
           <>
-            <p className="num"><strong className="text-[22px] font-semibold">{d.latest.extent.toFixed(2)} million km²</strong> <span className="text-[12.5px] text-muted">{fullDay(wall(d.latest.date))}, {d.latest.rank === 1 ? "lowest" : `${d.latest.rank}${["th", "st", "nd", "rd"][(d.latest.rank % 100 > 10 && d.latest.rank % 100 < 14) || d.latest.rank % 10 > 3 ? 0 : d.latest.rank % 10]} lowest`} of {d.latest.of} years for the date</span></p>
+            <p className="num"><strong className="text-[22px] font-semibold">{numText(d.latest.extent, 2)} {unitText("million km²")}</strong> <span className="text-[12.5px] text-muted">{tr("{date}, {rank} lowest of {of} years for the date", { date: fullDay(wall(d.latest.date)), rank: isEnglish() ? `${d.latest.rank}${["th", "st", "nd", "rd"][(d.latest.rank % 100 > 10 && d.latest.rank % 100 < 14) || d.latest.rank % 10 > 3 ? 0 : d.latest.rank % 10]}` : d.latest.rank, of: d.latest.of })}</span></p>
             <Chart title="Extent through the year" unit="million km²" height={190} zero xFormat={md} tickFormat={mon} band={{ name: "1981-2010, middle 80%", points: d.median.map((_, i) => [doy(i), d.low[i], d.high[i]]) }} series={[{ name: cur, points: pts(d.years[cur]) }, ...(cmp !== cur && d.years[cmp] ? [{ name: cmp, points: pts(d.years[cmp]) }] : [])]} />
             <Source s={source} />
           </>
@@ -332,7 +333,7 @@ function Ice({ pole, title }: { pole: "north" | "south"; title: string }) {
 
 // ─── Climate ──────────────────────────────────────────────────────────────
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const month = (i: number, how: "short" | "long") => (Number.isInteger(i) && i >= 0 && i < 12 ? dateText(Date.UTC(2000, i, 1), { month: how, timeZone: "UTC" }) : "");
 
 export function Climate() {
   const s = useStore((x) => x.selection);
@@ -343,8 +344,8 @@ export function Climate() {
       {s && <Local s={s} />}
       <IndicatorBlock id="gistemp" title="Global temperature" /><IndicatorBlock id="co2" title="Carbon dioxide" change="ppm" /><IndicatorBlock id="ch4" title="Methane" change="ppb" /><IndicatorBlock id="sealevel" title="Sea level" change="mm" />
       <Block title="Land and air from satellites"><div className="flex flex-wrap gap-1.5">
-        {([["MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual", "Land cover"], ["MODIS_Terra_NDVI_8Day", "Vegetation"], ["MODIS_Combined_Value_Added_AOD", "Aerosols"]] as const).map(([id, l]) => <button key={id} className="btn" onClick={() => set({ gibs: id, field: null })}>{l}</button>)}
-        <button className="btn" onClick={() => set({ gibs: null, field: "sstanom" })}>Sea temperature anomaly</button>
+        {([["MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual", "Land cover"], ["MODIS_Terra_NDVI_8Day", "Vegetation"], ["MODIS_Combined_Value_Added_AOD", "Aerosols"]] as const).map(([id, l]) => <button key={id} className="btn" onClick={() => set({ gibs: id, field: null })}>{tr(l)}</button>)}
+        <button className="btn" onClick={() => set({ gibs: null, field: "sstanom" })}>{tr("Sea temperature anomaly")}</button>
       </div></Block>
     </>
   );
@@ -370,40 +371,40 @@ function Local({ s }: { s: Selection }) {
           const wet = [...norm.months].map((m, i) => ({ i, p: m.p })).sort((a, b) => b.p - a.p);
           const tropical = k.code.startsWith("A");
           const years = annual(time, T, "mean");
-          const tr = trendPerDecade(years);
+          const slope = trendPerDecade(years);
           const past = before.data ? annual(before.data.data.daily!.time as string[], before.data.data.daily!.temperature_2m_mean as (number | null)[], "mean") : [];
           const mean = (a: [number, number][]) => a.reduce((x, y) => x + y[1], 0) / a.length;
           return (
             <>
-              <p><strong className="text-[18px] font-semibold">{k.name}</strong> <span className="text-[12.5px] text-muted">Köppen-Geiger {k.code}</span></p>
+              <p><strong className="text-[18px] font-semibold">{tr(k.name)}</strong> <span className="text-[12.5px] text-muted">{tr("Köppen-Geiger {c}", { c: k.code })}</span></p>
               <p className="mt-1 text-[13px] text-soft">
-                {tropical ? `Seasons here are wet and dry, not warm and cold. The wettest month is ${MONTHS[wet[0].i]}, the driest ${MONTHS[wet[11].i]}.` : `The wettest month is ${MONTHS[wet[0].i]}, the driest ${MONTHS[wet[11].i]}.`}
-                {now > 0 && !tropical && ` It is astronomical ${astronomicalSeason(s.lat, new Date(now))} now.`}
+                {tropical && `${tr("Seasons here are wet and dry, not warm and cold.")} `}{tr("The wettest month is {a}, the driest {b}.", { a: month(wet[0].i, "long"), b: month(wet[11].i, "long") })}
+                {now > 0 && !tropical && ` ${tr("It is astronomical {s} now.", { s: tr(astronomicalSeason(s.lat, new Date(now))) })}`}
               </p>
-              <Chart title="Mean temperature by month" unit={c.unit("°C")} height={130} xKind="linear" xFormat={(x) => MONTHS[x] ?? ""} tickFormat={(x) => MONTHS[x]?.[0] ?? ""} series={[{ name: "Temperature", points: norm.months.map((m, i) => [i, c.value(m.t, "°C")]) }]} />
-              <Chart title="Precipitation by month" unit={c.unit("mm")} height={120} xKind="linear" xFormat={(x) => MONTHS[x] ?? ""} tickFormat={(x) => MONTHS[x]?.[0] ?? ""} series={[{ name: "Precipitation", kind: "bar", points: norm.months.map((m, i) => [i, c.value(m.p, "mm")]) }]} />
+              <Chart title="Mean temperature by month" unit={c.unit("°C")} height={130} xKind="linear" xFormat={(x) => month(x, "long")} tickFormat={(x) => month(x, "short").slice(0, 1).toUpperCase()} series={[{ name: "Temperature", points: norm.months.map((m, i) => [i, c.value(m.t, "°C")]) }]} />
+              <Chart title="Precipitation by month" unit={c.unit("mm")} height={120} xKind="linear" xFormat={(x) => month(x, "long")} tickFormat={(x) => month(x, "short").slice(0, 1).toUpperCase()} series={[{ name: "Precipitation", kind: "bar", points: norm.months.map((m, i) => [i, c.value(m.p, "mm")]) }]} />
               <Chart title="Yearly mean temperature" unit={c.unit("°C")} height={130} xKind="linear" xFormat={String} series={[{ name: "Yearly mean", points: years.map(([y, v]) => [y, c.value(v, "°C")]) }]} />
-              {tr != null && <p className="num text-[13px] text-soft">Linear trend over these 30 years: {tr >= 0 ? "+" : ""}{f(tr, "Δ°C", 2)} per decade.</p>}
-              {past.length > 0 && <p className="num mt-1 text-[13px] text-soft">Compared with 1950 to 1979: {mean(years) - mean(past) >= 0 ? "+" : ""}{f(mean(years) - mean(past), "Δ°C", 1)}.</p>}
-              {!old && <button className="btn mt-2" onClick={() => setOld(true)}>Compare with 1950 to 1979</button>}
-              {old && before.loading && <p className="text-[13px] text-muted">Loading 1950 to 1979</p>}
-              {before.error && <p className="text-[13px] text-bad">{before.error}</p>}
-              <p className="mt-2 text-[12.5px] text-muted">The climate class is worked out here from ERA5 monthly averages, so it is an estimate for a grid cell, not a surveyed map.</p>
+              {slope != null && <p className="num text-[13px] text-soft">{tr("Linear trend over these 30 years: {v} per decade.", { v: `${slope >= 0 ? "+" : ""}${f(slope, "Δ°C", 2)}` })}</p>}
+              {past.length > 0 && <p className="num mt-1 text-[13px] text-soft">{tr("Compared with 1950 to 1979: {v}.", { v: `${mean(years) - mean(past) >= 0 ? "+" : ""}${f(mean(years) - mean(past), "Δ°C", 1)}` })}</p>}
+              {!old && <button className="btn mt-2" onClick={() => setOld(true)}>{tr("Compare with 1950 to 1979")}</button>}
+              {old && before.loading && <p className="text-[13px] text-muted">{tr("Loading 1950 to 1979")}</p>}
+              {before.error && <p className="text-[13px] text-bad">{trAny(before.error)}</p>}
+              <p className="mt-2 text-[12.5px] text-muted">{tr("The climate class is worked out here from ERA5 monthly averages, so it is an estimate for a grid cell, not a surveyed map.")}</p>
               <Source s={source} />
             </>
           );
         }}</Async>
       </Block>
       <Block title="Projection to 2050">
-        {!future ? <button className="btn" onClick={() => setFuture(true)}>Load the projection</button> : (
+        {!future ? <button className="btn" onClick={() => setFuture(true)}>{tr("Load the projection")}</button> : (
           <Async of={proj} height={200}>{({ data: d, source }) => {
             const y = annual(d.daily!.time as string[], d.daily!.temperature_2m_mean as (number | null)[], "mean");
             const part = (a: number, b: number) => y.filter(([x]) => x >= a && x <= b).map((p) => p[1]).reduce((m, v, _, l) => m + v / l.length, 0);
             return (
               <>
                 <Chart title="Yearly mean in one climate model" unit={c.unit("°C")} xKind="linear" xFormat={String} at={2026} atLabel="2026" series={[{ name: "MRI-AGCM3-2-S", points: y.map(([a, v]) => [a, c.value(v, "°C")]) }]} />
-                <p className="num text-[13px] text-soft">2040 to 2049 against 1990 to 1999: {f(part(2040, 2049) - part(1990, 1999), "Δ°C", 1)} warmer in this model.</p>
-                <p className="mt-1 text-[12.5px] text-muted">One model, one high-emissions scenario. It describes a possible climate, not the weather of any given year.</p>
+                <p className="num text-[13px] text-soft">{tr("2040 to 2049 against 1990 to 1999: {v} warmer in this model.", { v: f(part(2040, 2049) - part(1990, 1999), "Δ°C", 1) })}</p>
+                <p className="mt-1 text-[12.5px] text-muted">{tr("One model, one high-emissions scenario. It describes a possible climate, not the weather of any given year.")}</p>
                 <Source s={source} />
               </>
             );
@@ -416,7 +417,7 @@ function Local({ s }: { s: Selection }) {
 
 // ─── Space weather ────────────────────────────────────────────────────────
 
-const hm = (x: number) => new Date(x).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const hm = (x: number) => dateText(x, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 const stamp = (x: number) => utcText(x);
 const SCALE: Record<string, string> = { R: "Radio blackouts", S: "Radiation storms", G: "Geomagnetic storms" };
 const LEVEL = ["none", "minor", "moderate", "strong", "severe", "extreme"];
@@ -436,28 +437,28 @@ export function Space() {
         return (
           <>
             <Block title="NOAA scales now">
-              <dl>{(["G", "S", "R"] as const).map((k) => { const v = d.scales[k]; return <Row key={k} label={SCALE[k]}>{v == null ? "not reported" : v === "0" ? "none" : `${k}${v}, ${LEVEL[Number(v)]}`}</Row>; })}</dl>
+              <dl>{(["G", "S", "R"] as const).map((k) => { const v = d.scales[k]; return <Row key={k} label={SCALE[k]}>{v == null ? tr("not reported") : v === "0" ? tr("none") : `${k}${v}, ${tr(LEVEL[Number(v)])}`}</Row>; })}</dl>
               <Source s={source} />
             </Block>
             <Block title="Solar wind">
               <dl>
-                <Row label="Speed">{last(d.speed) == null ? "—" : `${Math.round(last(d.speed))} km/s`}</Row>
-                <Row label="Density">{last(d.density) == null ? "—" : `${last(d.density).toFixed(1)} protons/cm³`}</Row>
-                <Row label="Magnetic field, north-south">{bz == null ? "—" : `${bz.toFixed(1)} nT`}</Row>
+                <Row label="Speed">{last(d.speed) == null ? "—" : `${Math.round(last(d.speed))} ${unitText("km/s")}`}</Row>
+                <Row label="Density">{last(d.density) == null ? "—" : `${numText(last(d.density), 1)} ${unitText("protons/cm³")}`}</Row>
+                <Row label="Magnetic field, north-south">{bz == null ? "—" : `${numText(bz, 1)} ${unitText("nT")}`}</Row>
                 <Row label="Measured by">{d.spacecraft ?? "—"}</Row>
               </dl>
-              {bz != null && <p className="mt-1 text-[12.5px] text-muted">{bz < -5 ? "The field points firmly south, which lets solar wind energy into the magnetosphere." : bz < 0 ? "The field points slightly south." : "The field points north, which shields the magnetosphere."}</p>}
+              {bz != null && <p className="mt-1 text-[12.5px] text-muted">{bz < -5 ? tr("The field points firmly south, which lets solar wind energy into the magnetosphere.") : bz < 0 ? tr("The field points slightly south.") : tr("The field points north, which shields the magnetosphere.")}</p>}
               <Chart title="Speed, last 24 h" unit="km/s" height={120} xFormat={stamp} tickFormat={hm} series={[{ name: "Speed", points: ms(d.speed) }]} />
               <Chart title="North-south field, last 24 h" unit="nT" height={120} zero xFormat={stamp} tickFormat={hm} series={[{ name: "Bz", points: ms(d.bz) }]} />
             </Block>
             <Block title="Geomagnetic activity">
-              <p className="num"><strong className="text-[22px] font-semibold">Kp {kpNow?.kp.toFixed(1) ?? "—"}</strong> <span className="text-[12.5px] text-muted">storms begin at 5</span></p>
+              <p className="num"><strong className="text-[22px] font-semibold">Kp {kpNow ? numText(kpNow.kp, 1) : "—"}</strong> <span className="text-[12.5px] text-muted">{tr("storms begin at 5")}</span></p>
               <Chart title="Kp index every 3 hours" unit="" height={140} domain={[0, 9]} xFormat={stamp} tickFormat={dayOnly} at={now || null} atLabel="forecast after" hline={{ y: 5, label: "storm level" }} series={[{ name: "Kp", kind: "bar", points: d.kp.map((k) => [Date.parse(k.time), k.kp]) }]} />
             </Block>
             <Block title="Solar flares">
               <Chart title="X-ray flux, last 6 h" unit="W/m²" log height={130} domain={[1e-9, 1e-3]} format={(v) => v.toExponential(0)} xFormat={stamp} tickFormat={hm} series={[{ name: "0.1-0.8 nm", points: ms(d.xray) }]} />
-              <p className="text-[12.5px] text-muted">M class starts at 1e-5 and X class at 1e-4.</p>
-              <ul className="num mt-2">{d.flares.slice(0, 6).map((x) => <li key={x.begin} className="row text-[13px]"><span>{utcText(x.peak ?? x.begin)}</span><span>{x.cls ?? "in progress"}</span></li>)}</ul>
+              <p className="text-[12.5px] text-muted">{tr("M class starts at 1e-5 and X class at 1e-4.")}</p>
+              <ul className="num mt-2">{d.flares.slice(0, 6).map((x) => <li key={x.begin} className="row text-[13px]"><span>{utcText(x.peak ?? x.begin)}</span><span>{x.cls ?? tr("in progress")}</span></li>)}</ul>
             </Block>
           </>
         );
@@ -465,9 +466,9 @@ export function Space() {
       <Block title="Coronal mass ejections, last 14 days">
         <Async of={cme}>{({ data, source }) => (
           <>
-            {data.slice(0, 5).map((e) => <details key={e.id} className="border-b border-line py-2 text-[13px]"><summary className="num flex justify-between gap-3 rounded"><span>{utcText(e.start)}</span><span className="text-muted">{e.speed == null ? "speed not analysed" : `${Math.round(e.speed)} km/s`}</span></summary><p className="py-1.5 text-soft">{e.note || "No note."}</p><a className="link" href={e.link} target="_blank" rel="noreferrer">Analysis at NASA DONKI</a></details>)}
+            {data.slice(0, 5).map((e) => <details key={e.id} className="border-b border-line py-2 text-[13px]"><summary className="num flex justify-between gap-3 rounded"><span>{utcText(e.start)}</span><span className="text-muted">{e.speed == null ? tr("speed not analysed") : `${Math.round(e.speed)} ${unitText("km/s")}`}</span></summary><p className="py-1.5 text-soft">{!isEnglish() && e.note && <span className="block text-muted">{tr("Written by NASA, in English:")}</span>}{e.note || tr("No note.")}</p><a className="link" href={e.link} target="_blank" rel="noreferrer">{tr("Analysis at NASA DONKI")}</a></details>)}
             {!data.length && <Empty>None catalogued.</Empty>}
-            <p className="mt-2 text-[12.5px] text-muted">{data.length} catalogued. Most miss the Earth.</p>
+            <p className="mt-2 text-[12.5px] text-muted">{tr("{n} catalogued. Most miss the Earth.", { n: data.length })}</p>
             <Source s={source} />
           </>
         )}</Async>
@@ -500,34 +501,34 @@ export function Disasters() {
           <>
             {p && (
               <article className="mb-5 rounded-md bg-deep p-3.5">
-                <h2 className="text-[16px] font-semibold">{p.title}</h2>
+                <h2 className="text-[16px] font-semibold">{trAny(p.title)}</h2>
                 <dl className="mt-1">
-                  <Row label="Type">{p.kind}</Row>
-                  <Row label="Severity">{p.severity ?? "not given"}</Row>
-                  <Row label="Alert">{p.alert ?? "none issued"}</Row>
-                  <Row label="Status">{p.kind === "earthquake" ? "single event" : p.open ? "ongoing" : "closed"}</Row>
+                  <Row label="Type">{tr(p.kind)}</Row>
+                  <Row label="Severity">{trAny(p.severity ?? "not given")}</Row>
+                  <Row label="Alert">{tr(p.alert ?? "none issued")}</Row>
+                  <Row label="Status">{p.kind === "earthquake" ? tr("single event") : p.open ? tr("ongoing") : tr("closed")}</Row>
                   <Row label="Began">{utcText(p.startedAt)}</Row>
-                  <Row label="Last update">{p.updatedAt ? utcText(p.updatedAt) : "not given"}</Row>
+                  <Row label="Last update">{p.updatedAt ? utcText(p.updatedAt) : tr("not given")}</Row>
                   <Row label="Reported by">{p.provider}</Row>
                 </dl>
-                {p.track && <details className="mt-2 text-[12.5px]"><summary className="w-fit rounded text-soft">Timeline, {p.track.length} positions</summary><ol className="num mt-1 max-h-40 overflow-y-auto text-muted">{[...p.track].reverse().map(([lon, lat, t]) => <li key={t + lon} className="flex justify-between py-0.5"><span>{utcText(t)}</span><span>{lat.toFixed(1)}, {lon.toFixed(1)}</span></li>)}</ol></details>}
-                <a className="link mt-2 inline-block text-[13px]" href={p.url} target="_blank" rel="noreferrer">Original report</a>
+                {p.track && <details className="mt-2 text-[12.5px]"><summary className="w-fit rounded text-soft">{tr("Timeline, {n} positions", { n: p.track.length })}</summary><ol className="num mt-1 max-h-40 overflow-y-auto text-muted">{[...p.track].reverse().map(([lon, lat, t]) => <li key={t + lon} className="flex justify-between py-0.5"><span>{utcText(t)}</span><span>{lat.toFixed(1)}, {lon.toFixed(1)}</span></li>)}</ol></details>}
+                <a className="link mt-2 inline-block text-[13px]" href={p.url} target="_blank" rel="noreferrer">{tr("Original report")}</a>
               </article>
             )}
             <div className="flex flex-wrap gap-1.5">
-              <select aria-label="Event type" className="field" value={kind} onChange={(e) => { setKind(e.target.value); setMax(25); }}><option value="all">All types</option>{kinds.map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)} ({data.filter((e) => e.kind === k).length})</option>)}</select>
-              <select aria-label="Severity" className="field" value={level} onChange={(e) => { setLevel(e.target.value); setMax(25); }}><option value="all">Any alert level</option><option value="high">Orange and red</option></select>
+              <select aria-label={tr("Event type")} className="field" value={kind} onChange={(e) => { setKind(e.target.value); setMax(25); }}><option value="all">{tr("All types")}</option>{kinds.map((k) => <option key={k} value={k}>{((w) => w[0].toUpperCase() + w.slice(1))(tr(k))} ({data.filter((e) => e.kind === k).length})</option>)}</select>
+              <select aria-label={tr("Severity")} className="field" value={level} onChange={(e) => { setLevel(e.target.value); setMax(25); }}><option value="all">{tr("Any alert level")}</option><option value="high">{tr("Orange and red")}</option></select>
             </div>
-            <p className="pb-1 pt-3 text-[12.5px] text-muted">{list.length} events, most recently updated first</p>
+            <p className="pb-1 pt-3 text-[12.5px] text-muted">{tr("{n} events, most recently updated first", { n: list.length })}</p>
             {list.slice(0, max).map((e) => <EventRow key={e.id} e={e} selected={e.id === eventId} />)}
             {!list.length && <Empty>No events match these filters.</Empty>}
-            {list.length > max && <button className="btn mt-2" onClick={() => setMax(max + 50)}>Show more</button>}
+            {list.length > max && <button className="btn mt-2" onClick={() => setMax(max + 50)}>{tr("Show more")}</button>}
             <div className="mt-3">{sources.map((s) => <Source key={s.dataset} s={s} />)}</div>
           </>
         );
       }}</Async>
-      <div className="mt-5"><Block title="Fires seen from space"><Async of={fires}>{({ data, source }) => <><p className="text-[13px] text-soft"><strong className="num text-[18px] font-semibold text-ink">{data.total.toLocaleString("en-GB")}</strong> hot spots in the last 24 hours{now > 0 && source.observedAt ? `, newest ${ago(source.observedAt, now)}` : ""}.</p><Source s={source} /></>}</Async></Block></div>
-      <p className="border-t border-line pt-4 text-[12.5px] text-muted">This page is not a warning service. In an emergency follow your national authorities.</p>
+      <div className="mt-5"><Block title="Fires seen from space"><Async of={fires}>{({ data, source }) => <><p className="text-[13px] text-soft"><strong className="num text-[18px] font-semibold text-ink">{numText(data.total)}</strong> {tr("hot spots in the last 24 hours")}{now > 0 && source.observedAt ? `, ${tr("newest {t}", { t: ago(source.observedAt, now) })}` : ""}.</p><Source s={source} /></>}</Async></Block></div>
+      <p className="border-t border-line pt-4 text-[12.5px] text-muted">{tr("This page is not a warning service. In an emergency follow your national authorities.")}</p>
     </>
   );
 }

@@ -18,7 +18,7 @@ Updated 3 December 2026. Details per feature are in [FEATURE_REGISTRY.md](FEATUR
 1. Try account sign-up with a real email address, and check the confirmation link returns to the site.
 2. Measure speed on real phones and laptops. Screenshots and tests used software rendering.
 3. Accessibility audit with a screen reader.
-4. Translate the panel text to Uzbek and Russian, with a native check.
+4. Have native speakers check the Uzbek and Russian wording.
 5. Show the nearest town when a point is picked on land.
 6. Seasonal forecast.
 7. HydroSHEDS basins as vector tiles, then a global climate zone map.

@@ -115,6 +115,14 @@ test("opens a real moment in the time machine", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Timeline" })).toContainText("Past");
 });
 
+for (const [lang, name, word, country] of [["uz", "Oʻzbekcha", "Geografiya", "Oʻzbekiston"], ["ru", "Русский", "География", "Узбекистан"]]) test(`reads in ${name}`, async ({ page }) => {
+  await page.addInitScript((l) => localStorage.setItem("atmosphere.prefs", JSON.stringify({ lang: l })), lang);
+  const errors = await open(page, "/?pin=41.31,69.28");
+  await expect(page.locator(panel).getByRole("heading", { name: word })).toBeVisible();
+  await expect(page.locator(panel).getByRole("heading", { name: country }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("settings change units and language and survive a reload", async ({ page }) => {
   await open(page, "/settings");
   await page.getByRole("button", { name: "Fahrenheit" }).click();

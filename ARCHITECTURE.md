@@ -56,6 +56,10 @@ Three sources answer together, and `mergeHits` puts them in one order. The bundl
 
 "Schools in Namangan" is read as a kind of place (`readKind`, in English, Uzbek and Russian). "Heathrow airport" is tried as a name first.
 
+## Languages
+
+English sentences are the keys: `tr("Hour by hour")`. Each language is a separate download (`src/i18n/uz.ts`, `ru.ts`), so English readers do not pay for it. `trAny` translates what providers write, such as "13 km ESE of Bagadó, Colombia", with patterns. Browsers have no Uzbek dates, numbers or country names, so `dateText`, `numText` and `uz-countries.json` supply them; never call `toLocaleString` directly. `tests/unit/i18n.test.ts` reads the source and fails when a visible sentence has no translation.
+
 ## Security
 
 - Provider keys stay on the server, except the ArcGIS key. Map tiles are fetched by the browser, so Esri issues browser keys for this. Keep it limited to basemaps and to our sites. The raw tile server does not check the site, so the real protection is that pay-as-you-go is off: a copied key can use up the free quota but cannot create a bill. The Supabase publishable key is meant to be public; the table's row policy is what protects data.

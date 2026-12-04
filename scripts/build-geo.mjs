@@ -193,6 +193,10 @@ for (const { properties: p, geometry } of peaks.features) if (p.name && /mountai
 const LABELLED = new Set(["ocean", "sea", "mountains", "desert", "island", "archipelago", "plateau", "basin", "valley", "peninsula", "plain", "tundra"]);
 await write("public/geo/feature-labels.json", fc(gazetteer.filter((g) => LABELLED.has(g.type)).map((g) => feat({ type: "Point", coordinates: [g.lon, g.lat] }, { name: g.name, type: g.type, water: g.type === "ocean" || g.type === "sea", rank: g.rank }))));
 await write("data/geo/gazetteer.json", gazetteer);
+// Names for the Russian version of the site. Country names come from the browser.
+const russian = {};
+for (const g of gazetteer) if (g.ru && g.type !== "country" && !(g.name in russian)) russian[g.name] = g.ru;
+await write("src/i18n/ru-places.json", russian);
 await write("data/geo/shapes.json", shapes);
 const count = {};
 for (const g of gazetteer) count[g.type] = (count[g.type] ?? 0) + 1;

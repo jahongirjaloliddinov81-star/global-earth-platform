@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { astronomicalSeason, dayLengthHours, formatCoord, moonPhase, solarElevation, subsolarPoint } from "@/lib/geo";
+import { astronomicalSeason, dayLengthHours, moonPhase, solarElevation, subsolarPoint } from "@/lib/geo";
 import { WEATHER } from "@/lib/climate";
 import { useStore } from "@/lib/store";
 import { flyTo } from "@/map/controller";
+import { coordText, isEnglish, numText, place as placeName, tr, trAny } from "@/i18n/text";
 import { goTo, typeName } from "@/ui/Search";
 import { Async, Block, Row, Source, useFmt, useNow } from "@/ui/bits";
 import { Intro, PlaceHeader, usePlace, usePoint } from "./shared";
@@ -14,7 +15,7 @@ const TRY = [
   { name: "Nile", type: "river", lat: 27.21, lon: 31.18, bbox: [30.3, 15.63, 33.99, 30.12] as [number, number, number, number] },
   { name: "Antarctica", type: "country", lat: -79.84, lon: 35.89 },
 ];
-const hm = (h: number) => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60) % 60).padStart(2, "0")} min`;
+const hm = (h: number) => tr("{h} h {m} min", { h: Math.floor(h), m: String(Math.round((h % 1) * 60) % 60).padStart(2, "0") });
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export default function Explore() {
@@ -35,19 +36,19 @@ export default function Explore() {
         {now > 0 && (
           <Block title="Sun and season">
             <dl>
-              <Row label="Sun overhead at">{formatCoord(sun.lat, sun.lon, 1)}</Row>
-              <Row label="Northern Hemisphere">{cap(astronomicalSeason(1, t))}</Row>
-              <Row label="Southern Hemisphere">{cap(astronomicalSeason(-1, t))}</Row>
-              <Row label="Moon">{moonPhase(t).name}, {Math.round(moonPhase(t).illuminated * 100)}% lit</Row>
+              <Row label="Sun overhead at">{coordText(sun.lat, sun.lon, 1)}</Row>
+              <Row label="Northern Hemisphere">{cap(tr(astronomicalSeason(1, t)))}</Row>
+              <Row label="Southern Hemisphere">{cap(tr(astronomicalSeason(-1, t)))}</Row>
+              <Row label="Moon">{tr("{phase}, {n}% lit", { phase: tr(moonPhase(t).name), n: Math.round(moonPhase(t).illuminated * 100) })}</Row>
             </dl>
-            <p className="mt-2 text-[12.5px] text-muted">Seasons here are astronomical. The tropics follow wet and dry seasons instead: pick a place and open <Link className="link" href="/climate">Climate</Link> to see its own pattern.</p>
+            <p className="mt-2 text-[12.5px] text-muted">{tr("Seasons here are astronomical. The tropics follow wet and dry seasons instead: pick a place and open")}{" "}<Link className="link" href="/climate">{tr("Climate")}</Link>{" "}{tr("to see its own pattern.")}</p>
           </Block>
         )}
         <Block title={favorites.length ? "Your places" : "Places to start"}>
           <div className="flex flex-wrap gap-1.5">
             {favorites.length
               ? favorites.map((p) => <button key={p.name + p.lat} className="btn" onClick={() => goTo({ ...p, type: "place" })}>{p.name}</button>)
-              : TRY.map((p) => <button key={p.name} className="btn" onClick={() => goTo(p)}>{p.name}</button>)}
+              : TRY.map((p) => <button key={p.name} className="btn" onClick={() => goTo({ ...p, name: placeName(p.name) })}>{placeName(p.name)}</button>)}
           </div>
         </Block>
       </>
@@ -63,10 +64,10 @@ export default function Explore() {
         const c = d.current!;
         return (
           <div className="pb-5">
-            <p className="flex items-baseline gap-3"><span className="num text-[40px] font-semibold leading-none tracking-[-0.03em]">{f(c.temperature_2m as number, "°C")}</span><span className="text-[15px] text-soft">{WEATHER[c.weather_code as number] ?? ""}</span></p>
-            <p className="num mt-2 text-[13px] text-soft">Wind {f(c.wind_speed_10m as number, "m/s")}, humidity {f(c.relative_humidity_2m as number, "%")}, pressure {f(c.pressure_msl as number, "hPa")}</p>
+            <p className="flex items-baseline gap-3"><span className="num text-[40px] font-semibold leading-none tracking-[-0.03em]">{f(c.temperature_2m as number, "°C")}</span><span className="text-[15px] text-soft">{tr(WEATHER[c.weather_code as number] ?? "")}</span></p>
+            <p className="num mt-2 text-[13px] text-soft">{tr("Wind {a}, humidity {b}, pressure {c}", { a: f(c.wind_speed_10m as number, "m/s"), b: f(c.relative_humidity_2m as number, "%"), c: f(c.pressure_msl as number, "hPa") })}</p>
             <Source s={source} />
-            <Link className="link text-[13px]" href="/weather">Open the full forecast</Link>
+            <Link className="link text-[13px]" href="/weather">{tr("Open the full forecast")}</Link>
           </div>
         );
       }}</Async>
@@ -77,25 +78,25 @@ export default function Explore() {
               {p.elevation != null && <Row label={p.water ? "Surface elevation" : "Elevation"}>{f(p.elevation, "m", 0)}</Row>}
               {p.water?.areaKm2 ? <Row label="Lake area">{f(p.water.areaKm2, "km²", 0)}</Row> : null}
               {wx.data?.data.timezone && <Row label="Time zone">{wx.data.data.timezone}</Row>}
-              {p.within.map((w) => <Row key={w.id} label={typeName(w.type)}>{w.name}</Row>)}
+              {p.within.map((w) => <Row key={w.id} label={typeName(w.type)}>{placeName(w.name)}</Row>)}
             </dl>
             {p.sources.map((x) => <Source key={x.dataset} s={x} />)}
           </Block>
           {p.country && (
-            <Block title={p.country.name} aside={p.country.iso && (
+            <Block title={placeName(p.country.name, p.country.iso)} aside={p.country.iso && (
               // eslint-disable-next-line @next/next/no-img-element -- tiny remote flag, nothing to optimise
-              <img src={`https://flagcdn.com/h20/${p.country.iso.toLowerCase()}.png`} height={20} alt={`Flag of ${p.country.name}`} className="h-5 rounded-[2px]" />
+              <img src={`https://flagcdn.com/h20/${p.country.iso.toLowerCase()}.png`} height={20} alt={tr("Flag of {a}", { a: placeName(p.country.name, p.country.iso) })} className="h-5 rounded-[2px]" />
             )}>
               <dl>
-                <Row label="Official name">{p.country.formal}</Row>
-                <Row label="Status">{p.country.status}</Row>
+                {(isEnglish() || trAny(p.country.formal ?? "") !== p.country.formal) && <Row label="Official name">{trAny(p.country.formal ?? "")}</Row>}
+                <Row label="Status">{tr(p.country.status ?? "")}</Row>
                 {p.country.capital && <Row label="Capital">{p.country.capital}</Row>}
-                <Row label="Region">{p.country.region}</Row>
-                {p.country.population != null && <Row label={`Population (${p.country.populationYear ?? "estimate"})`}>{p.country.population.toLocaleString("en-GB")}</Row>}
+                <Row label="Region">{tr(p.country.region ?? "")}</Row>
+                {p.country.population != null && <Row label={tr("Population ({y})", { y: p.country.populationYear ?? tr("estimate") })}>{numText(p.country.population)}</Row>}
                 {p.country.areaKm2 != null && <Row label="Area, from outline">{f(p.country.areaKm2, "km²", 0)}</Row>}
               </dl>
-              <button className="btn mt-3" onClick={() => goTo({ ...p.country!, name: p.country!.name })}>Show the whole country</button>
-              <p className="mt-2 text-[12px] text-muted">Boundaries follow Natural Earth, which draws de facto control. They are not a legal position.</p>
+              <button className="btn mt-3" onClick={() => goTo({ ...p.country!, name: placeName(p.country!.name, p.country!.iso) })}>{tr("Show the whole country")}</button>
+              <p className="mt-2 text-[12px] text-muted">{tr("Boundaries follow Natural Earth, which draws de facto control. They are not a legal position.")}</p>
             </Block>
           )}
         </>
@@ -103,11 +104,11 @@ export default function Explore() {
       {now > 0 && (
         <Block title="Light">
           <dl>
-            <Row label="Sun">{el > 0 ? `${el.toFixed(0)}° above the horizon` : el > -18 ? `Twilight, ${Math.abs(el).toFixed(0)}° below the horizon` : "Night"}</Row>
-            <Row label="Day length">{day === 24 ? "Midnight sun" : day === 0 ? "Polar night" : hm(day)}</Row>
-            <Row label="Astronomical season">{cap(astronomicalSeason(s.lat, t))}</Row>
+            <Row label="Sun">{el > 0 ? tr("{n}° above the horizon", { n: el.toFixed(0) }) : el > -18 ? tr("Twilight, {n}° below the horizon", { n: Math.abs(el).toFixed(0) }) : tr("Night")}</Row>
+            <Row label="Day length">{day === 24 ? tr("Midnight sun") : day === 0 ? tr("Polar night") : hm(day)}</Row>
+            <Row label="Astronomical season">{cap(tr(astronomicalSeason(s.lat, t)))}</Row>
           </dl>
-          <button className="btn mt-3" onClick={() => flyTo(s.lat, s.lon, 11)}>Zoom to this point</button>
+          <button className="btn mt-3" onClick={() => flyTo(s.lat, s.lon, 11)}>{tr("Zoom to this point")}</button>
         </Block>
       )}
     </>

@@ -7,10 +7,12 @@ import { select, useStore, type SavedPlace } from "@/lib/store";
 import { boundsZoom, flyTo, flyToBounds, getView, openEvent } from "@/map/controller";
 import type { EventsResponse } from "@/server/events";
 import { useT } from "@/i18n";
+import { place as placeName, tr, trAny } from "@/i18n/text";
 import { Icon } from "./Icon";
 
 const TYPE: Record<string, string> = { coordinates: "Coordinates", mountains: "Mountain range", archipelago: "Island group", point: "Landmark" };
-export const typeName = (t: string) => TYPE[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+export const typeName = (t: string) => tr(TYPE[t] ?? t.charAt(0).toUpperCase() + t.slice(1));
+const hitName = (h: SearchHit) => (h.featureId ? placeName(h.name) : h.eventId ? trAny(h.name) : h.name);
 
 export function goTo(h: Pick<SearchHit, "lat" | "lon" | "name" | "type" | "bbox" | "featureId" | "zoom"> & { detail?: string }) {
   const zoom = h.bbox ? boundsZoom(h.bbox) : h.zoom ?? (h.type === "coordinates" ? 14 : h.type === "city" || h.type === "place" ? 11 : 7);
@@ -104,7 +106,7 @@ export function Search() {
       const ev = (await api<EventsResponse>("/api/events", 300_000).catch(() => null))?.data.find((e) => e.id === h.eventId);
       if (ev) { openEvent(ev); router.push("/disasters"); return; }
     }
-    goTo(h);
+    goTo({ ...h, name: hitName(h), detail: trAny(h.detail) });
   }
 
   return (
@@ -137,7 +139,7 @@ export function Search() {
                     return (
                       <li key={h.key} id={`${id}-${i}`} role="option" aria-selected={i === at} onPointerMove={() => setAt(i)} onClick={() => void choose(h)}
                         className={`flex items-baseline justify-between gap-3 rounded-md px-2.5 py-2 ${i === at ? "bg-raised" : ""}`}>
-                        <span className="min-w-0"><span className="block truncate">{h.name}</span>{h.detail && <span className="block truncate text-[12px] text-muted">{h.detail}</span>}</span>
+                        <span className="min-w-0"><span className="block truncate">{hitName(h)}</span>{h.detail && <span className="block truncate text-[12px] text-muted">{trAny(h.detail)}</span>}</span>
                         {!["saved", "recent"].includes(h.type) && <span className="shrink-0 text-[12px] text-muted">{typeName(h.type)}</span>}
                       </li>
                     );
@@ -147,9 +149,9 @@ export function Search() {
             ))}
           </ul>
           {searching && !result.deep && !pending && <button className="w-full rounded-md px-2.5 py-2 text-left text-[13px] text-accent hover:bg-raised" onClick={() => void deepen(false)}>{t("searchMore")}</button>}
-          {searching && flat.some((h) => /^[pn]/.test(h.key)) && <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-muted">© OpenStreetMap contributors</p>}
+          {searching && flat.some((h) => /^[pn]/.test(h.key)) && <p className="px-2.5 pb-1 pt-1.5 text-[11px] text-muted">© {tr("OpenStreetMap contributors")}</p>}
           <p aria-live="polite" className="text-[13px] text-muted">
-            {pending ? <span className="block p-2.5">{t("loading")}</span> : searching && !flat.length && (result.deep || !result.error) ? <span className="block p-2.5">{result.error ?? t("noResults")}</span> : null}
+            {pending ? <span className="block p-2.5">{t("loading")}</span> : searching && !flat.length && (result.deep || !result.error) ? <span className="block p-2.5">{result.error ? trAny(result.error) : t("noResults")}</span> : null}
           </p>
         </div>
       )}

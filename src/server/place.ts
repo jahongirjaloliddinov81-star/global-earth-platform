@@ -4,6 +4,9 @@ import path from "node:path";
 import type { Geometry, Position } from "geojson";
 import { parseCoord } from "@/lib/geo";
 import { fold, score, type SearchHit } from "@/lib/places";
+import uzCities from "@/i18n/uz-cities.json";
+import countries from "@/i18n/uz-countries.json";
+import uzbek from "@/i18n/uz-places.json";
 import type { Provenance } from "@/lib/types";
 import { geocode, loadElevation } from "./point";
 import { loadEvents, loadVolcanoes } from "./events";
@@ -85,6 +88,11 @@ export async function shapeOf(id: string) {
 const within = <T,>(p: Promise<T[]>, ms: number): Promise<T[]> =>
   Promise.race([p.catch(() => []), new Promise<T[]>((r) => setTimeout(r, ms, []))]);
 
+/** GeoNames knows Tashkent, not always Toshkent: "toshkent" → "Tashkent". */
+const CITY = new Map(Object.entries(uzCities).map(([en, uz]) => [fold(uz), en]));
+/** So that "Tinch okeani" and "Fransiya" are found too. */
+const inUzbek = (f: Feature) => (uzbek as Record<string, string>)[f.name] ?? (f.type === "country" && f.iso && f.iso !== "AU" ? (countries as Record<string, string>)[f.iso] : undefined);
+
 /** Countries, waters, landforms, cities by population, volcanoes and current events. Everything smaller comes from lib/places. */
 export async function search(raw: string, language: string): Promise<SearchHit[]> {
   const query = raw.trim().slice(0, 80);
@@ -99,14 +107,14 @@ export async function search(raw: string, language: string): Promise<SearchHit[]
 
   const [{ list }, cities, volcanoes, events] = await Promise.all([
     loadGeo(),
-    within(geocode(query, language), 2000),
+    within(geocode(CITY.get(q) ?? query, language), 2000),
     within(loadVolcanoes().then((v) => v.data), 800),
     q.length > 2 ? within(loadEvents().then((e) => e.data), 800) : [],
   ]);
   const out: SearchHit[] = [];
   for (const f of list) {
-    const s = best(f.name, f.ru);
-    if (s != null) out.push({ s: s + f.rank * 0.12, key: f.id, featureId: f.id, name: language === "ru" && f.ru ? f.ru : f.name, type: f.type, detail: f.region ?? "", lat: f.lat, lon: f.lon, bbox: f.bbox });
+    const s = best(f.name, f.ru, inUzbek(f));
+    if (s != null) out.push({ s: s * 0.6 + f.rank * 0.12, key: f.id, featureId: f.id, name: language === "ru" && f.ru ? f.ru : f.name, type: f.type, detail: f.region ?? "", lat: f.lat, lon: f.lon, bbox: f.bbox });
   }
   cities.forEach((p) => {
     // A million people outweighs one step of name match.
@@ -115,7 +123,8 @@ export async function search(raw: string, language: string): Promise<SearchHit[]
     const people = p.population ?? 0;
     const type = p.feature_code?.startsWith("PPL") ? "city" : p.feature_code?.startsWith("AIR") ? "airport" : "place";
     if (p.feature_code?.startsWith("PCL")) return; // countries already come with geometry
-    out.push({ s: (best(p.name) ?? 1.5) + weight, key: `g${p.id}`, name: p.name, type, detail: [p.admin1, p.country].filter(Boolean).join(", "), lat: p.latitude, lon: p.longitude, zoom: type === "airport" ? 13 : people > 1e6 ? 10.5 : people > 1e5 ? 11.5 : 13 });
+    const own = (uzCities as Record<string, string>)[p.name];
+    out.push({ s: (best(p.name, own) ?? 1.5) + weight, key: `g${p.id}`, name: language === "uz" && own ? own : p.name, type, detail: [p.admin1, p.country].filter(Boolean).join(", "), lat: p.latitude, lon: p.longitude, zoom: type === "airport" ? 13 : people > 1e6 ? 10.5 : people > 1e5 ? 11.5 : 13 });
   });
   for (const v of volcanoes) {
     const s = best(v.name);

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { accountsAvailable, deleteCloudCopy, startSync, supabase, syncState } from "@/lib/account";
+import { tr, trAny } from "@/i18n/text";
 import { Block } from "@/ui/bits";
 
 const STATUS = { off: "", syncing: "Syncing", synced: "Saved places and settings are synced", error: "" };
@@ -39,24 +40,24 @@ export function Account() {
       {s.email ? (
         <>
           <p className="text-[13.5px]">{s.email}</p>
-          <p role="status" className={`text-[12.5px] ${s.error ? "text-bad" : "text-muted"}`}>{s.error ?? STATUS[s.status]}</p>
+          <p role="status" className={`text-[12.5px] ${s.error ? "text-bad" : "text-muted"}`}>{s.error ? trAny(s.error) : tr(STATUS[s.status])}</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <button className="btn" onClick={async () => { await (await supabase()).auth.signOut(); }}>Sign out</button>
-            <button className="btn" onClick={async () => { const e = await deleteCloudCopy(); setNote(e ? { bad: true, text: e } : { bad: false, text: "The synced copy is deleted. This browser keeps its own." }); }}>Delete synced copy</button>
+            <button className="btn" onClick={async () => { await (await supabase()).auth.signOut(); }}>{tr("Sign out")}</button>
+            <button className="btn" onClick={async () => { const e = await deleteCloudCopy(); setNote(e ? { bad: true, text: e } : { bad: false, text: "The synced copy is deleted. This browser keeps its own." }); }}>{tr("Delete synced copy")}</button>
           </div>
         </>
       ) : (
         <form action={submit} className="space-y-2.5">
-          <p className="text-[12.5px] text-muted">Sign in to have saved places and settings on every device. Everything else works without an account.</p>
-          <label className="block text-[12.5px] text-soft">Email<input name="email" type="email" required autoComplete="email" className="field mt-1 w-full" /></label>
-          <label className="block text-[12.5px] text-soft">Password<input name="password" type="password" required minLength={mode === "up" ? 8 : undefined} autoComplete={mode === "up" ? "new-password" : "current-password"} className="field mt-1 w-full" /></label>
+          <p className="text-[12.5px] text-muted">{tr("Sign in to have saved places and settings on every device. Everything else works without an account.")}</p>
+          <label className="block text-[12.5px] text-soft">{tr("Email")}<input name="email" type="email" required autoComplete="email" className="field mt-1 w-full" /></label>
+          <label className="block text-[12.5px] text-soft">{tr("Password")}<input name="password" type="password" required minLength={mode === "up" ? 8 : undefined} autoComplete={mode === "up" ? "new-password" : "current-password"} className="field mt-1 w-full" /></label>
           <div className="flex flex-wrap items-center gap-3">
-            <button className="btn" data-on="true" disabled={busy}>{mode === "in" ? "Sign in" : "Create account"}</button>
-            <button type="button" className="link text-[13px]" onClick={() => { setMode(mode === "in" ? "up" : "in"); setNote(null); }}>{mode === "in" ? "Create an account" : "I have an account"}</button>
+            <button className="btn" data-on="true" disabled={busy}>{mode === "in" ? tr("Sign in") : tr("Create account")}</button>
+            <button type="button" className="link text-[13px]" onClick={() => { setMode(mode === "in" ? "up" : "in"); setNote(null); }}>{mode === "in" ? tr("Create an account") : tr("I have an account")}</button>
           </div>
         </form>
       )}
-      {note && <p role="status" className={`mt-2 text-[12.5px] ${note.bad ? "text-bad" : "text-soft"}`}>{note.text}</p>}
+      {note && <p role="status" className={`mt-2 text-[12.5px] ${note.bad ? "text-bad" : "text-soft"}`}>{trAny(note.text)}</p>}
     </Block>
   );
 }

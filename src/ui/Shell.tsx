@@ -9,6 +9,7 @@ import { applySection, fromQuery, getState, readPrefs, set, toQuery, useStore } 
 import { createMap, getView, mapReady, openEvent, resetView, resting, setPadding, toggleTilt, zoomBy } from "@/map/controller";
 import type { EventsResponse } from "@/server/events";
 import { useT } from "@/i18n";
+import { languageVersion, setLanguage, tr, trAny } from "@/i18n/text";
 import { Ground } from "./Ground";
 import { Icon } from "./Icon";
 import { Legend, Readout } from "./Legend";
@@ -25,6 +26,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const section = sectionFromPath(path);
   const lang = useStore((s) => s.prefs.lang);
+  useSyncExternalStore(languageVersion.subscribe, languageVersion.get, () => 0); // draws everything below again once a dictionary has arrived
   const selection = useStore((s) => s.selection);
   const holder = useRef<HTMLDivElement>(null);
   const ready = useSyncExternalStore(mapReady.subscribe, mapReady.get, () => "loading" as const);
@@ -56,7 +58,11 @@ export function Shell({ children }: { children: ReactNode }) {
     applySection(section === "explore" ? "" : section);
   }, [section]);
 
-  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    void setLanguage(lang).catch(() => { /* offline: English until the next visit */ });
+  }, [lang]);
+  useEffect(() => { if (lang !== "en") document.title = section === "explore" ? "ATMOSPHERE" : `${t(section)} | ATMOSPHERE`; });
 
   // Picking a place is a request for information: bring the panel back if it was hidden.
   const [seen, setSeen] = useState(selection);
@@ -90,15 +96,15 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="fixed inset-0 overflow-hidden">
       <a href="#panel" className="btn absolute left-2 top-2 z-50 -translate-y-20 bg-panel focus:translate-y-0">{t("skip")}</a>
-      <div ref={holder} className="earth !absolute inset-0" style={{ "--panel": `${panelW}px` } as CSSProperties} role="application" aria-label="Interactive Earth. Use arrow keys to move and plus or minus to zoom." />
+      <div ref={holder} className="earth !absolute inset-0" style={{ "--panel": `${panelW}px` } as CSSProperties} role="application" aria-label={tr("Interactive Earth. Use arrow keys to move and plus or minus to zoom.")} />
       {ready === "unsupported" && (
         <div className="absolute inset-0 grid place-items-center bg-space p-8 text-center">
-          <div className="max-w-sm"><h2 className="text-lg font-semibold">The 3D Earth needs WebGL 2</h2><p className="mt-2 text-soft">This browser or device does not offer it. Search, forecasts, charts and event lists still work in the panel.</p></div>
+          <div className="max-w-sm"><h2 className="text-lg font-semibold">{tr("The 3D Earth needs WebGL 2")}</h2><p className="mt-2 text-soft">{tr("This browser or device does not offer it. Search, forecasts, charts and event lists still work in the panel.")}</p></div>
         </div>
       )}
       {ready === "failed" && (
         <div role="alert" className="absolute inset-0 grid place-items-center p-8 text-center">
-          <div className="max-w-sm"><h2 className="text-lg font-semibold">The Earth could not be downloaded</h2><p className="mt-2 text-soft">The connection keeps dropping. Search, forecasts and lists still work in the panel.</p><button className="btn mt-4" onClick={() => location.reload()}>{t("retry")}</button></div>
+          <div className="max-w-sm"><h2 className="text-lg font-semibold">{tr("The Earth could not be downloaded")}</h2><p className="mt-2 text-soft">{tr("The connection keeps dropping. Search, forecasts and lists still work in the panel.")}</p><button className="btn mt-4" onClick={() => location.reload()}>{t("retry")}</button></div>
         </div>
       )}
       {ready === "loading" && <div aria-hidden="true" className="poster"><i /></div>}
@@ -113,8 +119,8 @@ export function Shell({ children }: { children: ReactNode }) {
         {!phone && <button className="icon-btn" aria-label={t("fullscreen")} title={t("fullscreen")} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.(); }}><Icon name="full" /></button>}
       </header>
 
-      {!phone && <nav aria-label="Sections" className={`glass absolute left-2 top-16 z-10 max-h-[calc(100%-76px)] overflow-y-auto rounded-lg p-1 ${tablet ? "w-12" : "w-[168px]"}`}>{navList(tablet)}</nav>}
-      {phone && nav && <nav aria-label="Sections" className="glass absolute inset-x-2 top-14 z-40 max-h-[75vh] overflow-y-auto rounded-lg p-2">{navList(false)}</nav>}
+      {!phone && <nav aria-label={tr("Sections")} className={`glass absolute left-2 top-16 z-10 max-h-[calc(100%-76px)] overflow-y-auto rounded-lg p-1 ${tablet ? "w-12" : "w-[168px]"}`}>{navList(tablet)}</nav>}
+      {phone && nav && <nav aria-label={tr("Sections")} className="glass absolute inset-x-2 top-14 z-40 max-h-[75vh] overflow-y-auto rounded-lg p-2">{navList(false)}</nav>}
 
       <div className="pointer-events-none absolute z-10 flex flex-col gap-2 [&>*]:pointer-events-auto" style={phone ? { left: 8, right: 8, bottom: panel ? "calc(42vh + 8px)" : 56 } : { left: tablet ? 64 : 184, right: panelW + 12, bottom: 12 }}>
         <div className="!pointer-events-none flex items-end justify-between gap-3">
@@ -141,15 +147,15 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="flex shrink-0 items-center justify-between border-b border-line pl-4 pr-1">
             <p className="text-[13.5px] font-semibold">{t(section)}</p>
             <div>
-              <button className="icon-btn h-11 w-11" aria-label={panel && !tall ? "Expand panel" : "Raise panel"} disabled={panel && tall} onClick={() => { if (!panel) setPanel(true); else setTall(true); }}><Icon name="up" /></button>
-              <button className="icon-btn h-11 w-11" aria-label="Lower panel" disabled={!panel} onClick={() => { if (tall) setTall(false); else setPanel(false); }}><Icon name="down" /></button>
+              <button className="icon-btn h-11 w-11" aria-label={panel && !tall ? tr("Expand panel") : tr("Raise panel")} disabled={panel && tall} onClick={() => { if (!panel) setPanel(true); else setTall(true); }}><Icon name="up" /></button>
+              <button className="icon-btn h-11 w-11" aria-label={tr("Lower panel")} disabled={!panel} onClick={() => { if (tall) setTall(false); else setPanel(false); }}><Icon name="down" /></button>
             </div>
           </div>
         )}
         <div className={`min-h-0 flex-1 overflow-y-auto px-5 pb-10 ${phone ? "pt-4" : "mt-14 pt-2"}`}>{children}</div>
       </aside>
       {!phone && (
-        <button className="glass absolute top-16 z-20 grid h-11 w-6 place-items-center rounded-l-md border-r-0 text-soft hover:text-ink" style={{ right: panelW, transition: "right .25s" }} aria-label={panel ? "Hide panel" : "Show panel"} aria-expanded={panel} aria-controls="panel" onClick={() => setPanel(!panel)}>
+        <button className="glass absolute top-16 z-20 grid h-11 w-6 place-items-center rounded-l-md border-r-0 text-soft hover:text-ink" style={{ right: panelW, transition: "right .25s" }} aria-label={panel ? tr("Hide panel") : tr("Show panel")} aria-expanded={panel} aria-controls="panel" onClick={() => setPanel(!panel)}>
           <Icon name={panel ? "forward" : "back"} size={14} />
         </button>
       )}
@@ -170,7 +176,7 @@ function Share() {
         try { await navigator.clipboard.writeText(url); setState("copied"); } catch { setState("failed"); }
         setTimeout(() => setState("idle"), 3000);
       }}><Icon name="share" /></button>
-      <p role="status" className={state === "idle" ? "sr-only" : "glass absolute right-0 top-11 whitespace-nowrap rounded-md px-3 py-1.5 text-[12.5px]"}>{state === "copied" ? t("copied") : state === "failed" ? "Copying is blocked. The link is in the address bar." : ""}</p>
+      <p role="status" className={state === "idle" ? "sr-only" : "glass absolute right-0 top-11 whitespace-nowrap rounded-md px-3 py-1.5 text-[12.5px]"}>{state === "copied" ? t("copied") : state === "failed" ? tr("Copying is blocked. The link is in the address bar.") : ""}</p>
     </div>
   );
 }
@@ -191,12 +197,12 @@ function Alerts() {
       </button>
       {open && (
         <div className="glass absolute right-0 top-11 z-40 max-h-[60vh] w-[320px] max-w-[92vw] overflow-y-auto rounded-lg p-2 shadow-2xl">
-          <h2 className="h px-2 py-1.5">Orange and red alerts</h2>
-          {serious.length === 0 && <p className="px-2 pb-2 text-[13px] text-soft">{r.error ?? (r.loading ? t("loading") : r.data?.sources.some((s) => s.status === "UNAVAILABLE") ? "Some alert providers did not answer, so this list may be incomplete." : "No orange or red alerts right now.")}</p>}
+          <h2 className="h px-2 py-1.5">{tr("Orange and red alerts")}</h2>
+          {serious.length === 0 && <p className="px-2 pb-2 text-[13px] text-soft">{r.error ? trAny(r.error) : r.loading ? t("loading") : r.data?.sources.some((s) => s.status === "UNAVAILABLE") ? tr("Some alert providers did not answer, so this list may be incomplete.") : tr("No orange or red alerts right now.")}</p>}
           <ul>{serious.map((e) => (
             <li key={e.id}><button className="w-full rounded-md px-2 py-2 text-left hover:bg-raised" onClick={() => { setOpen(false); openEvent(e); router.push("/disasters"); }}>
-              <span className="block text-[13.5px]">{e.title}</span>
-              <span className="text-[12px] text-muted"><span className={e.alert === "red" ? "text-bad" : "text-warn"}>{e.alert === "red" ? "Red" : "Orange"}</span> by {e.provider}{now > 0 && `, updated ${ago(e.updatedAt ?? e.startedAt, now)}`}</span>
+              <span className="block text-[13.5px]">{trAny(e.title)}</span>
+              <span className="text-[12px] text-muted"><span className={e.alert === "red" ? "text-bad" : "text-warn"}>{e.alert === "red" ? tr("Red") : tr("Orange")}</span> {tr("by {a}", { a: e.provider })}{now > 0 && `, ${tr("updated {t}", { t: ago(e.updatedAt ?? e.startedAt, now) })}`}</span>
             </button></li>
           ))}</ul>
         </div>

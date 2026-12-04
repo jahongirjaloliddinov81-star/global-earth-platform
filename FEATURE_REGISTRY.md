@@ -58,6 +58,6 @@ Status on 3 December 2026. **Full**: works with real data. **Partial**: works wi
 | Saved places, layers, history, units, clock | Full | |
 | Account sync | Partial | Sync tested with a simulated service, row locks tested in the database. Sign-up by email has not been tried by a real person |
 | Shareable links, full screen | Full | |
-| English, Uzbek, Russian | Partial | Menus and controls. Panel text is English. Needs a native check |
+| English, Uzbek, Russian | Full | Menus, panels, map names, dates and numbers. Data credits and scientists' reports stay in their original language. The wording needs a native check |
 | Keyboard, screen reader labels, reduced motion | Partial | Built in, but no formal audit |
 | Fallback without WebGL | Partial | Panels keep working. Not tested on a real device without WebGL 2 |
