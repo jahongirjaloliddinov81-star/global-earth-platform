@@ -45,6 +45,8 @@ describe("live data", () => {
     expect(place("Indian Ocean Territories", "AU")).toBe("Indian Ocean Territories"); // not Australia
     expect(place("Caspian Sea")).toBe("Kaspiy dengizi");
     expect(place("Karakum Desert")).toBe("Karakum choʻli");
+    expect(trAny("Chilanzar District, Tashkent, Uzbekistan")).toBe("Chilanzar tumani, Toshkent, Oʻzbekiston");
+    expect(trAny("Samarkand Region, Uzbekistan")).toBe("Samarqand viloyati, Oʻzbekiston");
     expect(trAny("Republic of Uzbekistan")).toBe("Oʻzbekiston Respublikasi");
     apply("ru", ru);
     expect(place("Arctic Ocean")).toBe("Северный Ледовитый океан");

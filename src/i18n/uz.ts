@@ -14,6 +14,7 @@ const uz: Language = {
     days: ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"],
   },
   placePatterns: [
+    ["{a} Region", "{a} viloyati"], ["{a} region", "{a} viloyati"], ["{a} Province", "{a} viloyati"], ["{a} province", "{a} viloyati"], ["{a} District", "{a} tumani"], ["{a} district", "{a} tumani"], ["{a} Street", "{a} koʻchasi"], ["{a} street", "{a} koʻchasi"], ["{a} mahalla", "{a} mahallasi"],
     ["{a} Desert", "{a} choʻli"], ["{a} Sea", "{a} dengizi"], ["Sea of {a}", "{a} dengizi"], ["Gulf of {a}", "{a} qoʻltigʻi"], ["Bay of {a}", "{a} qoʻltigʻi"], ["{a} Bay", "{a} qoʻltigʻi"], ["{a} Gulf", "{a} qoʻltigʻi"], ["{a} Strait", "{a} boʻgʻozi"], ["Strait of {a}", "{a} boʻgʻozi"], ["{a} Channel", "{a} boʻgʻozi"],
     ["{a} Mountains", "{a} togʻlari"], ["{a} Mts.", "{a} togʻlari"], ["{a} Range", "{a} tizmasi"], ["{a} Ra.", "{a} tizmasi"], ["{a} Ranges", "{a} tizmalari"], ["{a} Hills", "{a} qirlari"], ["{a} Highlands", "{a} togʻligi"], ["{a} Upland", "{a} balandligi"], ["{a} Plateau", "{a} platosi"], ["{a} Plat.", "{a} platosi"], ["Plateau of {a}", "{a} platosi"],
     ["{a} Plain", "{a} tekisligi"], ["{a} Plains", "{a} tekisliklari"], ["{a} Lowland", "{a} pasttekisligi"], ["{a} Basin", "{a} havzasi"], ["{a} Valley", "{a} vodiysi"], ["{a} Depression", "{a} botigʻi"], ["{a} Steppe", "{a} dashti"], ["{a} Tundra", "{a} tundrasi"], ["{a} Delta", "{a} deltasi"], ["{a} Peninsula", "{a} yarim oroli"], ["{a} Coast", "{a} sohili"],

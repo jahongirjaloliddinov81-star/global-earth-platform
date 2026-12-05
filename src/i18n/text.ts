@@ -108,12 +108,17 @@ export function country(name: string, iso?: string | null): string {
 /** A named place: a feature we have translated, else a country, else the name as it is. */
 export function place(name: string, iso?: string | null): string {
   if (!current) return name;
+  const { cities = {} } = current;
   if (Object.hasOwn(current.places, name)) return current.places[name];
+  if (Object.hasOwn(cities, name)) return cities[name];
   const c = country(name, iso);
   if (c !== name) return c;
   for (const [en, own] of current.placePatterns) {
     const [before, after] = en.split("{a}");
-    if (name.length > before.length + after.length && name.startsWith(before) && name.endsWith(after)) return own.replace("{a}", name.slice(before.length, name.length - after.length));
+    if (name.length > before.length + after.length && name.startsWith(before) && name.endsWith(after)) {
+      const inner = name.slice(before.length, name.length - after.length);
+      return own.replace("{a}", Object.hasOwn(cities, inner) ? cities[inner] : inner);
+    }
   }
   return name;
 }
